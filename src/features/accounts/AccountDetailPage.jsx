@@ -1,14 +1,14 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { getAccount, getAccountBalance, getAccountStatement } from '../../api/account.api.js'
 import Badge from '../../components/common/Badge.jsx'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
-import DateDisplay from '../../components/common/DateDisplay.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
+import AccountActivity from './AccountActivity.jsx'
 import AccountBalance from './AccountBalance.jsx'
 import AccountForm from './AccountForm.jsx'
 import AccountStatusDialog from './AccountStatusDialog.jsx'
@@ -26,6 +26,7 @@ function AccountDetailPage() {
   const account = useQuery({ queryKey: accountKeys.detail(id), queryFn: ({ signal }) => getAccount(id, { signal }), retry: 1 })
   const balance = useQuery({ queryKey: accountKeys.balance(id), queryFn: ({ signal }) => getAccountBalance(id, { signal }), retry: 1 })
   const statement = useQuery({ queryKey: accountKeys.statement(id), queryFn: ({ signal }) => getAccountStatement(id, { signal }), retry: 1 })
+  const entryKinds = useMemo(() => new Map((statement.data?.transactions || []).map((entry) => [entry.entryId, entry.entryKind])), [statement.data])
 
   return <div className="space-y-6">
     <Link to="/accounts" className="inline-block text-sm font-semibold text-brand hover:text-brand-dark">← Back to accounts</Link>
@@ -50,16 +51,7 @@ function AccountDetailPage() {
         <TransactionForm key={data.id} account={data} onClose={() => setCreating(false)} onSubmit={operation.run} />}
       {confirming && <AccountStatusDialog account={data} onClose={() => setConfirming(false)} />}
     </>}</DashboardResult>
-    <Card className="overflow-hidden">
-      <div className="border-b border-line px-6 py-5"><h2 className="text-lg font-semibold">Account statement</h2><p className="mt-1 text-sm text-muted">Ledger entries include corrections and reversals. Transaction IDs refer to the original records.</p></div>
-      <DashboardResult query={statement} label="account statement">{(data) => <div className="p-6">
-        {data.transactions.length === 0 ? <p className="text-sm text-muted">No statement entries yet.</p> :
-          <ul className="divide-y divide-line">{data.transactions.map((entry) => <li key={entry.entryId} className="flex flex-wrap items-start justify-between gap-3 py-4">
-            <div><p className="text-sm font-semibold">Transaction #{entry.transactionId}</p><p className="mt-1 text-xs text-muted">{entry.entryKind.replaceAll('_', ' ')} · Revision {entry.revision} · <DateDisplay value={entry.createdAt} /></p></div>
-            <DashboardAmount amount={entry.signedAmount} className="break-all font-semibold" />
-          </li>)}</ul>}
-      </div>}</DashboardResult>
-    </Card>
+    <AccountActivity accountId={id} accountGroup={account.data?.accountGroup} entryKinds={entryKinds} />
   </div>
 }
 

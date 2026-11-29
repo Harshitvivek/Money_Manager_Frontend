@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { apiClient } from '../src/api/client.js'
 import { changeAccountStatus, createAccount, getAccount, getAccountBalance, getAccountStatement, listAccounts, updateAccount } from '../src/api/account.api.js'
 import { accountFormSchema, accountPayload } from '../src/features/accounts/accountForm.js'
+import { periodRange } from '../src/features/accounts/activityPeriods.js'
 import { useAuthStore } from '../src/store/auth.store.js'
 
 test('account forms enforce group rules and send only editable fields', () => {
@@ -55,4 +56,12 @@ test('account services use exact backend request and response contracts', async 
     apiClient.defaults.adapter = originalAdapter
     useAuthStore.getState().clearSession()
   }
+})
+
+test('account activity periods cover whole periods including future-dated entries', () => {
+  const today = new Date(2026, 0, 15)
+  assert.deepEqual(periodRange('month', today), { fromDate: '2026-01-01', toDate: '2026-01-31' })
+  assert.deepEqual(periodRange('quarter', today), { fromDate: '2025-11-01', toDate: '2026-01-31' })
+  assert.deepEqual(periodRange('year', today), { fromDate: '2026-01-01', toDate: '2026-12-31' })
+  assert.deepEqual(periodRange('month', new Date(2028, 1, 29)), { fromDate: '2028-02-01', toDate: '2028-02-29' })
 })

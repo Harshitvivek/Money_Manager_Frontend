@@ -5,19 +5,10 @@ import Badge from '../../components/common/Badge.jsx'
 import Card from '../../components/common/Card.jsx'
 import DateDisplay from '../../components/common/DateDisplay.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
+import { transactionTypeInfo } from '../transactions/transactionTypes.js'
 import DashboardAmount from './DashboardAmount.jsx'
 import DashboardResult from './DashboardResult.jsx'
 import { dashboardKeys } from './dashboardKeys.js'
-
-const types = {
-  INCOME: { label: 'Income', tone: 'positive' },
-  EXPENSE: { label: 'Expense', tone: 'negative' },
-  LEND: { label: 'Lent', tone: 'negative' },
-  BORROW: { label: 'Borrowed', tone: 'positive' },
-  TRANSFER: { label: 'Transfer', tone: 'neutral' },
-  REPAYMENT_RECEIVED: { label: 'Repayment received', tone: 'positive' },
-  REPAYMENT_MADE: { label: 'Repayment made', tone: 'negative' },
-}
 
 function RecentTransactions() {
   const query = useQuery({
@@ -37,7 +28,7 @@ function RecentTransactions() {
         {(items) => items.length === 0 ? <EmptyState title="No transactions yet" description="Your recent transactions will appear here." /> : (
           <ul className="divide-y divide-line px-6">
             {items.map((item) => {
-              const info = types[item.type] || { label: item.type.replaceAll('_', ' '), tone: 'neutral' }
+              const info = transactionTypeInfo(item.type)
               const account = item.type === 'TRANSFER' && item.sourceAccountName && item.destinationAccountName
                 ? `${item.sourceAccountName} → ${item.destinationAccountName}`
                 : [item.accountName, item.personName].filter(Boolean).join(' · ')
