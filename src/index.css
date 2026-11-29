@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --color-ink: #172b26;
+  --color-muted: #63756e;
+  --color-canvas: #f5f7f5;
+  --color-line: #e3eae5;
+  --color-brand: #167557;
+  --color-brand-dark: #105941;
+  --color-brand-soft: #e8f4ee;
+  --color-negative: #b83c3c;
+  --color-negative-soft: #fdf0ef;
+  --radius-panel: 1rem;
+  --shadow-panel: 0 2px 8px rgb(23 43 38 / 3%), 0 12px 30px rgb(23 43 38 / 3%);
+}
+
+:root {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+}
+
+button:not(:disabled), select:not(:disabled) {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid #6abf9c;
+  outline-offset: 3px;
+}
+
+dialog::backdrop {
+  background: rgb(13 31 25 / 48%);
+}
