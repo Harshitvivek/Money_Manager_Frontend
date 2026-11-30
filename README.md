@@ -60,25 +60,27 @@ server.
 
 ## Production deployment
 
-1. Configure `VITE_API_BASE_URL` **at build time**, for example in an
-   untracked `.env.production.local`: use `https://api.example.com/api/v1`
-   for a separate API origin, or `/api/v1` for an HTTPS same-origin reverse
-   proxy. Do not put credentials or secrets in Vite environment variables.
+1. Configure `VITE_API_BASE_URL` **at build time**. For the included Vercel
+   API rewrite, set it to `/api/v1` in Vercel's project environment variables
+   for every deployed environment. The frontend defaults to `/api/v1` if the
+   variable is unset. Do not set it to the backend's cross-origin URL, and do
+   not put credentials or secrets in Vite environment variables.
 2. Run `npm ci`, `npm run lint`, `npm test`, and `npm run build`. Deploy the
    generated `dist` directory to an HTTPS static host. `npm run preview` is
    for local inspection, not a production server.
 3. Configure the static host to serve `index.html` for client-side routes,
    while routing `/api/v1` to the backend first when using a same-origin
-   proxy. Terminate TLS with trusted certificates and use HTTPS to the backend
-   or its trusted TLS-terminating gateway; the Vite development proxy and
-   self-signed certificate are not production infrastructure. On Vercel, the
-   included `vercel.json` rewrites client-side routes to `index.html`.
+   proxy. The included Vercel rewrite proxies `/api/v1/*` to the production
+   backend before the SPA fallback. Terminate TLS with trusted certificates
+   and use HTTPS to the backend or its trusted TLS-terminating gateway; the
+   Vite development proxy and self-signed certificate are not production
+   infrastructure.
 4. Configure the backend's `FRONTEND_ALLOWED_ORIGINS` with the exact HTTPS
    frontend origin and deploy its credentialed CORS allowlist for
    `Authorization`, `Content-Type`, `X-CSRF-TOKEN`, and `Idempotency-Key`.
    Do not use wildcard origins with credentials. The backend sets Secure,
-   HttpOnly, host-only refresh and CSRF cookies; cross-site deployments also
-   depend on browser third-party-cookie policy.
+   HttpOnly, host-only refresh and CSRF cookies. The Vercel same-origin proxy
+   makes these first-party cookies in browsers.
 5. Verify HTTPS, SPA deep links, CORS preflight, login, refresh, logout, and
    a safe end-to-end financial workflow in the target environment before
    release. Configuration changes require rebuilding the static frontend.

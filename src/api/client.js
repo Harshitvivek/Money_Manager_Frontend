@@ -2,7 +2,7 @@ import axios from 'axios'
 import { useAuthStore } from '../store/auth.store.js'
 import { ApiError, normalizeApiError } from './errors.js'
 
-const baseURL = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
+const baseURL = import.meta.env?.VITE_API_BASE_URL || '/api/v1'
 const origin = globalThis.location?.origin || 'http://localhost'
 const base = new URL(baseURL, origin)
 const basePath = base.pathname.replace(/\/+$/, '')
