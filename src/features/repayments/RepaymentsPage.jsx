@@ -18,6 +18,7 @@ import DashboardResult from '../dashboard/DashboardResult.jsx'
 import { dashboardKeys } from '../dashboard/dashboardKeys.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
+import PersonalDebtsSection from '../personal/PersonalDebtsSection.jsx'
 import RepaymentForm from './RepaymentForm.jsx'
 import { outstandingOptions } from './repaymentQueries.js'
 
@@ -43,9 +44,15 @@ function RepaymentsPage() {
     <PendingTransaction operation={operation} />
     <Card>
       <DashboardResult query={summary} label="loan totals">{(data) => <div className="grid gap-5 p-6 sm:grid-cols-2">
-        <div><p className="text-sm text-muted">Money to receive</p><p className="mt-1 break-all text-xl font-semibold"><DashboardAmount amount={data.currentReceivable} tone="positive" /></p></div>
-        <div><p className="text-sm text-muted">Money to pay</p><p className="mt-1 break-all text-xl font-semibold"><DashboardAmount amount={data.currentPayable} tone="negative" /></p></div>
-        <p className="text-xs text-muted sm:col-span-2">Loan totals exclude opening balances and are not netted by person.</p>
+        <div><p className="text-sm text-muted">{data.combinedReceivable ? 'Loans to receive' : 'Money to receive'}</p><p className="mt-1 break-all text-xl font-semibold"><DashboardAmount amount={data.currentReceivable} tone="positive" /></p></div>
+        <div><p className="text-sm text-muted">{data.combinedPayable ? 'Loans to pay' : 'Money to pay'}</p><p className="mt-1 break-all text-xl font-semibold"><DashboardAmount amount={data.currentPayable} tone="negative" /></p></div>
+        {data.combinedReceivable && data.combinedPayable && <>
+          <div><p className="text-sm text-muted">Payments on behalf to receive</p><p className="mt-1 break-all text-xl font-semibold"><DashboardAmount amount={data.directPersonalReceivable} tone="positive" /></p></div>
+          <div><p className="text-sm text-muted">Payments on behalf to pay</p><p className="mt-1 break-all text-xl font-semibold"><DashboardAmount amount={data.directPersonalPayable} tone="negative" /></p></div>
+          <div className="border-t border-line pt-4"><p className="text-sm text-muted">Total to receive</p><p className="mt-1 break-all text-xl font-semibold"><DashboardAmount amount={data.combinedReceivable} tone="positive" /></p></div>
+          <div className="border-t border-line pt-4"><p className="text-sm text-muted">Total to pay</p><p className="mt-1 break-all text-xl font-semibold"><DashboardAmount amount={data.combinedPayable} tone="negative" /></p></div>
+        </>}
+        <p className="text-xs text-muted sm:col-span-2">Totals are calculated by the server, exclude opening balances and are not netted by person.</p>
       </div>}</DashboardResult>
     </Card>
     <div className="flex flex-wrap gap-2" role="group" aria-label="Loan types">{views.map(([type, label]) => <Button key={type}
@@ -79,6 +86,7 @@ function RepaymentsPage() {
           </Card>)}</div>}
       {data.totalPages > 1 && data.page < data.totalPages && <Pagination page={data.page + 1} pageCount={data.totalPages} onPageChange={(value) => setPage(value - 1)} />}
     </div>}</DashboardResult>
+    <PersonalDebtsSection operation={operation} />
     {form && <RepaymentForm initialLoan={form.originalTransactionId ? form : null} onClose={() => setForm(null)} onSubmit={operation.run} />}
   </div>
 }

@@ -10,6 +10,7 @@ import { useAuthStore } from '../../store/auth.store.js'
 import AuthLayout from './AuthLayout.jsx'
 import { showAuthError } from './authErrors.js'
 import { login, logout } from './session.js'
+import { safeReturnPath } from '../../app/returnPath.js'
 
 function LoginPage() {
   const [error, setErrorMessage] = useState(null)
@@ -25,7 +26,7 @@ function LoginPage() {
     defaultValues: { mobileNumber: '', password: '' },
   })
 
-  if (isAuthenticated) return <Navigate to="/dashboard" replace />
+  if (isAuthenticated) return <Navigate to={safeReturnPath(location.state?.from)} replace />
 
   async function onSubmit(credentials) {
     if (submitting.current || isSigningOut) return
@@ -57,7 +58,7 @@ function LoginPage() {
       </form>
       <p className="mt-6 text-center text-sm text-muted">
         New to Money Manager?{' '}
-        <Link to="/register" className="font-semibold text-brand hover:text-brand-dark">Create an account</Link>
+        <Link to="/register" state={location.state?.from ? { from: location.state.from } : undefined} className="font-semibold text-brand hover:text-brand-dark">Create an account</Link>
       </p>
     </AuthLayout>
   )

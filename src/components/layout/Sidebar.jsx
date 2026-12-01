@@ -1,6 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { LogOut, Wallet } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
-import { accountNavigation, mainNavigation } from '../../app/navigation.js'
+import { accountNavigation, mainNavigation, navigationCapabilitiesOptions, visibleNavigation } from '../../app/navigation.js'
 import { logout } from '../../features/auth/session.js'
 
 function NavigationGroup({ items, onNavigate }) {
@@ -29,6 +30,7 @@ function NavigationGroup({ items, onNavigate }) {
 }
 
 function Sidebar({ onNavigate }) {
+  const capabilities = useQuery(navigationCapabilitiesOptions())
   return (
     <div className="flex h-full flex-col overflow-y-auto px-5 py-7">
       <div className="flex items-center gap-3 px-1">
@@ -45,7 +47,7 @@ function Sidebar({ onNavigate }) {
         <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
           Workspace
         </p>
-        <NavigationGroup items={mainNavigation} onNavigate={onNavigate} />
+        <NavigationGroup items={visibleNavigation(mainNavigation, capabilities.data)} onNavigate={onNavigate} />
         <div className="mt-auto pt-10">
           <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
             Account

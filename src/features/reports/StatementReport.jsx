@@ -11,6 +11,7 @@ import DashboardResult from '../dashboard/DashboardResult.jsx'
 import { Amounts, DateFields, FilterButtons, ReportPagination } from './ReportCommon.jsx'
 import { defaultDates } from './reportDates.js'
 import ReportAccountSelect from './ReportAccountSelect.jsx'
+import { transactionTypeInfo } from '../transactions/transactionTypes.js'
 
 function StatementReport() {
   const initial = () => ({ accountId: '', ...defaultDates() })
@@ -34,7 +35,7 @@ function StatementReport() {
         {data.transactions.items.length === 0 ? <EmptyState title="No transactions found" description="No entries match this date range and page." /> :
           <div className="mt-5"><Table caption="Account statement"><thead><tr className="bg-canvas"><th className="p-3">Date</th><th className="p-3">Transaction</th><th className="p-3">Description</th><th className="p-3">Signed amount</th><th className="p-3">Running balance</th></tr></thead>
             <tbody>{data.transactions.items.map((item) => <tr key={item.entryId} className="border-t border-line"><td className="p-3"><DateDisplay value={item.transactionDate} /></td>
-              <td className="p-3"><Link className="font-semibold text-brand" to={`/transactions/${item.transactionId}`}>{item.transactionType.replaceAll('_', ' ')} #{item.transactionId}</Link></td>
+              <td className="p-3"><Link className="font-semibold text-brand" to={`/transactions/${item.transactionId}`}>{['ON_BEHALF', 'DEBT_PAYMENT'].includes(item.transactionType) ? transactionTypeInfo(item.transactionType).label : item.transactionType.replaceAll('_', ' ')} #{item.transactionId}</Link></td>
               <td className="p-3">{item.description || '—'}</td><td className="p-3"><DashboardAmount amount={item.signedMovement} /></td>
               <td className="p-3"><DashboardAmount amount={item.runningBalance} tone="neutral" /></td></tr>)}</tbody></Table></div>}
         <ReportPagination data={data.transactions} onPageChange={setPage} />

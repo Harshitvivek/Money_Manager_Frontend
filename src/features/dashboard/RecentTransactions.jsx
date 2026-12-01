@@ -5,7 +5,7 @@ import Badge from '../../components/common/Badge.jsx'
 import Card from '../../components/common/Card.jsx'
 import DateDisplay from '../../components/common/DateDisplay.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
-import { transactionTypeInfo } from '../transactions/transactionTypes.js'
+import { transactionRowInfo } from '../transactions/transactionTypes.js'
 import DashboardAmount from './DashboardAmount.jsx'
 import DashboardResult from './DashboardResult.jsx'
 import { dashboardKeys } from './dashboardKeys.js'
@@ -28,7 +28,7 @@ function RecentTransactions() {
         {(items) => items.length === 0 ? <EmptyState title="No transactions yet" description="Your recent transactions will appear here." /> : (
           <ul className="divide-y divide-line px-6">
             {items.map((item) => {
-              const info = transactionTypeInfo(item.type)
+              const info = transactionRowInfo(item)
               const account = item.type === 'TRANSFER' && item.sourceAccountName && item.destinationAccountName
                 ? `${item.sourceAccountName} → ${item.destinationAccountName}`
                 : [item.accountName, item.personName].filter(Boolean).join(' · ')

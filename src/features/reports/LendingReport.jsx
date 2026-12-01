@@ -26,7 +26,10 @@ function LendingReport() {
     <DashboardResult query={query} label="lending and borrowing report">{(data) => <div className="mt-6">
       <Amounts items={[[ 'Total lent', data.totalLent ], [ 'Total borrowed', data.totalBorrowed ],
         [ 'Total received', data.totalReceivedThroughRepayments ], [ 'Total repaid', data.totalRepaid ],
-        [ 'Outstanding receivable', data.currentReceivable, 'positive' ], [ 'Outstanding payable', data.currentPayable, 'negative' ]]} />
+        [ 'Outstanding receivable', data.currentReceivable, 'positive' ], [ 'Outstanding payable', data.currentPayable, 'negative' ],
+        ...(data.combinedReceivable && data.combinedPayable ? [
+          [ 'Paid on behalf, receivable', data.directPersonalReceivable, 'positive' ], [ 'Paid on behalf, payable', data.directPersonalPayable, 'negative' ],
+          [ 'Total receivable', data.combinedReceivable, 'positive' ], [ 'Total payable', data.combinedPayable, 'negative' ]] : [])]} />
       <p className="mt-5 text-sm text-muted">Totals cover all people; the person filter applies only to the loan list. Loan totals exclude opening balances and are not netted by person.</p>
       {data.outstanding.items.length === 0 ? <EmptyState title="No loans found" description="No loans match the selected filter and page." /> :
         <div className="mt-5"><Table caption="Lending and borrowing details"><thead><tr className="bg-canvas"><th className="p-3">Person</th><th className="p-3">Original loan</th><th className="p-3">Date</th><th className="p-3">Original</th><th className="p-3">Repaid</th><th className="p-3">Outstanding</th><th className="p-3">Status</th></tr></thead>

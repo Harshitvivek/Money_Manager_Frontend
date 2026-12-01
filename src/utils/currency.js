@@ -42,6 +42,38 @@ export function compareCurrency(left, right) {
   return first === second ? 0 : first > second ? 1 : -1
 }
 
+/** Converts an amount with at most two fraction digits to exact integer paise; never uses floating point. */
+export function toMinorUnits(value) {
+  const { negative, integer, fraction } = decimalParts(value)
+  if (fraction.replace(/0+$/, '').length > 2) throw new RangeError('Amount has more than two decimal places.')
+  const minor = BigInt(integer) * 100n + BigInt(fraction.padEnd(2, '0').slice(0, 2))
+  return negative ? -minor : minor
+}
+
+export function fromMinorUnits(minor) {
+  const negative = minor < 0n
+  const absolute = negative ? -minor : minor
+  const text = `${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`
+  return negative ? `-${text}` : text
+}
+
+export function sumCurrency(values) {
+  return fromMinorUnits(values.reduce((total, value) => total + toMinorUnits(value), 0n))
+}
+
+export function subtractCurrency(left, right) {
+  return fromMinorUnits(toMinorUnits(left) - toMinorUnits(right))
+}
+
+export function absoluteCurrency(value) {
+  const minor = toMinorUnits(value)
+  return fromMinorUnits(minor < 0n ? -minor : minor)
+}
+
+export function negateCurrency(value) {
+  return fromMinorUnits(-toMinorUnits(value))
+}
+
 export function formatCurrency(value, currency, locale) {
   const { negative, integer, fraction } = decimalParts(value)
   const defaults = new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions()

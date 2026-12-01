@@ -8,7 +8,12 @@ import { AccountsRoute, AccountDetailRoute } from '../features/accounts/AccountR
 import CategoriesRoute from '../features/categories/CategoriesRoute.jsx'
 import { TransactionsRoute, TransactionDetailRoute } from '../features/transactions/TransactionRoutes.jsx'
 import { RepaymentsRoute, RepaymentHistoryRoute, RepaymentDetailRoute } from '../features/repayments/RepaymentRoutes.jsx'
+import { DebtDetailRoute, PersonalOperationRoute } from '../features/personal/PersonalRoutes.jsx'
 import { ReportsRoute, ProfileRoute, SettingsRoute } from '../features/reports/ReportRoutes.jsx'
+import {
+  GroupDetailRoute, GroupExpenseCorrectRoute, GroupExpenseCreateRoute, GroupExpenseDetailRoute, GroupExpenseReverseRoute, GroupReconciliationRoute, GroupReportsRoute, GroupSettlementDetailRoute, GroupSettlementProposeRoute, GroupSettlementsRoute, GroupsRoute,
+  JoinGroupRoute,
+} from '../features/groups/GroupRoutes.jsx'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginRoute /> },
@@ -30,7 +35,21 @@ export const router = createBrowserRouter([
           { path: 'repayments', element: <RepaymentsRoute /> },
           { path: 'repayments/history', element: <RepaymentHistoryRoute /> },
           { path: 'repayments/loan/:id', element: <RepaymentHistoryRoute /> },
+          { path: 'repayments/debts/:debtRef', element: <DebtDetailRoute /> },
           { path: 'repayments/:id', element: <RepaymentDetailRoute /> },
+          { path: 'personal-operations/:id', element: <PersonalOperationRoute /> },
+          { path: 'groups', element: <GroupsRoute /> },
+          { path: 'groups/reconciliation', element: <GroupReconciliationRoute /> },
+          { path: 'groups/join', element: <JoinGroupRoute /> },
+          { path: 'groups/:groupId', element: <GroupDetailRoute /> },
+          { path: 'groups/:groupId/reports', element: <GroupReportsRoute /> },
+          { path: 'groups/:groupId/expenses/new', element: <GroupExpenseCreateRoute /> },
+          { path: 'groups/:groupId/expenses/:expenseId', element: <GroupExpenseDetailRoute /> },
+      { path: 'groups/:groupId/expenses/:expenseId/correct', element: <GroupExpenseCorrectRoute /> },
+      { path: 'groups/:groupId/expenses/:expenseId/reverse', element: <GroupExpenseReverseRoute /> },
+          { path: 'groups/:groupId/settlements', element: <GroupSettlementsRoute /> },
+          { path: 'groups/:groupId/settlements/new', element: <GroupSettlementProposeRoute /> },
+          { path: 'groups/:groupId/settlements/:settlementId', element: <GroupSettlementDetailRoute /> },
           { path: 'reports', element: <ReportsRoute /> },
           { path: 'profile', element: <ProfileRoute /> },
           { path: 'settings', element: <SettingsRoute /> },

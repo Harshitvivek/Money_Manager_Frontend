@@ -26,6 +26,31 @@ export function invalidateTransactionEffects(client) {
     client.invalidateQueries({ queryKey: [...accountKeys.all, 'statement'] }),
     ...['summary', 'accounts', 'recent', 'monthly', 'outstanding', 'loans'].map((section) => client.invalidateQueries({ queryKey: [...dashboardKeys.all, section] })),
     client.invalidateQueries({ queryKey: ['repayments'] }),
+    client.invalidateQueries({ queryKey: ['personal'] }),
     client.invalidateQueries({ queryKey: ['reports'] }),
   ])
+}
+
+/**
+ * Refreshes what an operation can have changed. Group expenses and settlements only write group records (never a
+ * personal ledger), so they invalidate that group's queries (expenses, settlements, details, balances, positions,
+ * activity) and nothing personal.
+ */
+export function invalidateOperationEffects(client, userId, operation, { projectionSucceeded = false } = {}) {
+  if (operation?.kind?.startsWith('group-projection-')) {
+    const group = client.invalidateQueries({ queryKey: ['groups', String(userId), 'group', String(operation.groupId)] })
+    if (!projectionSucceeded) return group
+    return Promise.all([
+      group,
+      client.invalidateQueries({ queryKey: ['group-projections', String(userId)] }),
+      invalidateTransactionEffects(client),
+    ])
+  }
+  if (operation?.kind?.startsWith('group-')) {
+    return Promise.all([
+      client.invalidateQueries({ queryKey: ['groups', String(userId), 'group', String(operation.groupId)] }),
+      client.invalidateQueries({ queryKey: dashboardKeys.groupActivity() }),
+    ])
+  }
+  return invalidateTransactionEffects(client)
 }

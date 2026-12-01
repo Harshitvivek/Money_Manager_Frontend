@@ -3,18 +3,22 @@ import { LosslessNumber, stringify } from 'lossless-json'
 import { apiClient } from './client.js'
 import { ApiError, responseData } from './errors.js'
 import { parseFinancialResponse } from './financialResponse.js'
+import { financialComponentsSchema, hasDocumentedComposition } from './financialSchemas.js'
 import { isCurrencyAmount } from '../utils/currency.js'
 
 const id = z.string().regex(/^\d+$/)
 const count = id.transform(Number).pipe(z.number().int().nonnegative().safe())
+const money = z.string().refine(isCurrencyAmount)
 const transactionSchema = z.object({
-  id, type: z.enum(['EXPENSE', 'INCOME', 'LEND', 'BORROW', 'TRANSFER', 'REPAYMENT_RECEIVED', 'REPAYMENT_MADE']),
-  amount: z.string().refine(isCurrencyAmount), transactionDate: z.iso.date(),
+  id, type: z.enum(['EXPENSE', 'INCOME', 'LEND', 'BORROW', 'TRANSFER', 'REPAYMENT_RECEIVED', 'REPAYMENT_MADE',
+    'ON_BEHALF', 'DEBT_PAYMENT']),
+  amount: money, transactionDate: z.iso.date(),
   sourceAccountId: id.nullable(), destinationAccountId: id.nullable(), personAccountId: id.nullable(),
   categoryId: id.nullable(), dueDate: z.iso.date().nullable(), description: z.string().nullable(),
   notes: z.string().nullable(), status: z.enum(['POSTED', 'REVERSED']), revision: count,
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
-})
+  operationId: id.optional(), ownExpenseAmount: money.optional(), components: financialComponentsSchema.optional(),
+}).refine(hasDocumentedComposition)
 const pageSchema = z.object({ items: z.array(transactionSchema), page: count, size: count, totalElements: count, totalPages: count })
 const config = { transformResponse: [parseFinancialResponse] }
 

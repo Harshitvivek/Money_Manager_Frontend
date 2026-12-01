@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/auth.store.js'
 import { executeTransaction, readPendingOperation } from './pendingOperation.js'
-import { invalidateTransactionEffects } from './transactionQueries.js'
+import { invalidateOperationEffects } from './transactionQueries.js'
 
 function snapshot(userId) {
   try {
@@ -38,18 +38,25 @@ function useTransactionOperation() {
     setRetryError(null)
     setCacheError(null)
     let invalidate = false
+    let refreshCapabilities = false
+    let projectionSucceeded = false
+    // The operation being sent: the new input, or the saved record a retry resends.
+    const target = input ?? snapshot(userId).pending
     try {
       const result = await executeTransaction(String(userId), input)
       invalidate = true
+      projectionSucceeded = target?.kind?.startsWith('group-projection-') === true
       return result
     } catch (error) {
-      invalidate = !error.status || error.status >= 500 || [404, 408, 409, 429].includes(error.status)
+      invalidate = !error.status || error.status >= 500 || [403, 404, 408, 409, 429].includes(error.status)
+      refreshCapabilities = error.errorCode === 'FEATURE_DISABLED'
       throw error
     } finally {
       sync()
       if (invalidate) {
         try {
-          await invalidateTransactionEffects(client)
+          await invalidateOperationEffects(client, userId, target, { projectionSucceeded })
+          if (refreshCapabilities) await client.invalidateQueries({ queryKey: ['capabilities'] })
         } catch {
           setCacheError('The transaction request finished, but some data could not be refreshed. Reload the page.')
         }

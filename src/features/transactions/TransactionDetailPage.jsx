@@ -13,6 +13,8 @@ import PendingTransaction from './PendingTransaction.jsx'
 import TransactionForm from './TransactionForm.jsx'
 import { transactionDetailOptions } from './transactionQueries.js'
 import useTransactionOperation from './useTransactionOperation.js'
+import { transactionRowInfo } from './transactionTypes.js'
+import { ComponentList } from '../personal/PersonalEffects.jsx'
 
 function TransactionDetailPage() {
   const { id } = useParams()
@@ -39,10 +41,11 @@ function TransactionDetailPage() {
     <Link to="/transactions" className="inline-block text-sm font-semibold text-brand hover:text-brand-dark">← Back to transactions</Link>
     <PendingTransaction operation={operation} />
     <DashboardResult query={transaction} label="transaction">{(item) => {
-      const editable = item.status === 'POSTED' && !item.type.startsWith('REPAYMENT_')
+      const composed = ['ON_BEHALF', 'DEBT_PAYMENT'].includes(item.type)
+      const editable = item.status === 'POSTED' && !item.type.startsWith('REPAYMENT_') && !composed
       const disabled = operation.busy || Boolean((operation.pending && !operation.pending.definitive) || operation.storageError)
       return <>
-        <PageHeader title={`Transaction #${item.id}`} description={`${item.type.replaceAll('_', ' ')} · Revision ${item.revision}`}
+        <PageHeader title={`Transaction #${item.id}`} description={`${composed ? transactionRowInfo(item).label : item.type.replaceAll('_', ' ')} · Revision ${item.revision}`}
           actions={editable && <><Button variant="secondary" disabled={disabled} onClick={() => setEditing(true)}>Correct</Button><Button variant="secondary" disabled={disabled} onClick={() => { setError(null); setReversing(true) }}>Reverse</Button></>} />
         <Card className="space-y-5 p-6">
           <Badge>{item.status === 'POSTED' ? 'Posted' : 'Reversed'}</Badge>
@@ -58,6 +61,12 @@ function TransactionDetailPage() {
           {item.description && <div><p className="text-xs text-muted">Description</p><p className="mt-1 whitespace-pre-wrap break-words">{item.description}</p></div>}
           {item.notes && <div><p className="text-xs text-muted">Notes</p><p className="mt-1 whitespace-pre-wrap break-words">{item.notes}</p></div>}
           {item.type.startsWith('REPAYMENT_') && <p className="text-sm text-muted">Repayments are managed separately, not as income or expenses.</p>}
+          {composed && item.components && <div className="space-y-2">
+            <h2 className="font-semibold">Effects</h2>
+            <ComponentList components={item.components} settlement={item.type === 'DEBT_PAYMENT'} />
+            <p className="text-sm text-muted">{item.type === 'ON_BEHALF' ? 'Corrections and reversal are made on the payment on behalf so all effects change together.' : 'Debt settlements are not income or expenses and cannot be edited.'}</p>
+            {item.operationId && <Link className="inline-block text-sm font-semibold text-brand" to={`/personal-operations/${item.operationId}`}>{item.type === 'ON_BEHALF' ? 'Open payment on behalf' : 'Open original payment on behalf'}</Link>}
+          </div>}
           {['LEND', 'BORROW'].includes(item.type) && <Link className="inline-block text-sm font-semibold text-brand" to={`/repayments/loan/${item.id}`}>View repayment history</Link>}
         </Card>
         {editing && <TransactionForm transaction={item} onClose={() => setEditing(false)} onSubmit={operation.run} />}

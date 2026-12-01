@@ -6,7 +6,7 @@ import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const pwa = VitePWA({
-  registerType: 'autoUpdate',
+  registerType: 'prompt',
   includeAssets: ['favicon.ico', 'logo.svg', 'apple-touch-icon-180x180.png'],
   manifest: {
     id: '/',

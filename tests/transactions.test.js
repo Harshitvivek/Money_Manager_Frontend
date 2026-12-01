@@ -116,7 +116,7 @@ test('transaction writes invalidate financial data without invalidating unrelate
   const affected = [
     ['transactions', 'list'], ['accounts', 'balance', '1'], ['accounts', 'statement', '1'],
     ['dashboard', 'summary'], ['dashboard', 'monthly', { year: 2026, month: 1 }],
-    ['dashboard', 'loans'], ['reports', 'summary'], ['repayments', 'outstanding'],
+    ['dashboard', 'loans'], ['reports', 'summary'], ['repayments', 'outstanding'], ['personal', 'debts', {}],
   ]
   const unaffected = [['categories', 'list'], ['accounts', 'list'], ['dashboard', 'custom-accounts', 0]]
   for (const key of [...affected, ...unaffected]) client.setQueryData(key, 'cached')

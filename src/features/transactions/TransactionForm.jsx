@@ -17,7 +17,7 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
   const lock = useRef(false)
   const person = account?.accountGroup === 'PERSON'
   const initialType = transaction?.type || (person ? 'LEND' : 'EXPENSE')
-  const { control, register, handleSubmit, setError, setValue, formState: { errors } } = useForm({
+  const { control, register, handleSubmit, setError, setValue, formState: { errors, isDirty } } = useForm({
     resolver: zodResolver(transactionFormSchema),
     defaultValues: {
       type: initialType, amount: transaction?.amount || '',
@@ -78,7 +78,7 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
     : <Controller name={field} control={control} render={({ field: input }) =>
     <ReferenceSelect key={`${field}-${type}`} label={label} value={input.value} onChange={input.onChange} error={errors[field]?.message} {...props} />} />
   return <Modal open onClose={close} title={transaction ? 'Correct transaction' : 'New transaction'}>
-    <form className="space-y-4" noValidate onSubmit={(event) => void handleSubmit(submit)(event)}>
+    <form data-financial-form="true" data-dirty={isDirty} className="space-y-4" noValidate onSubmit={(event) => void handleSubmit(submit)(event)}>
       {error && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">{error}</p>}
       <Select label="Transaction type" {...register('type', { onChange: (event) => {
         if (account?.accountGroup === 'MONEY') {

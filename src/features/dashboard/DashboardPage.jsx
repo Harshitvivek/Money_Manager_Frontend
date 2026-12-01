@@ -10,6 +10,7 @@ import DashboardResult from './DashboardResult.jsx'
 import MonthlyActivity from './MonthlyActivity.jsx'
 import OutstandingSection from './OutstandingSection.jsx'
 import RecentTransactions from './RecentTransactions.jsx'
+import GroupActivitySection from './GroupActivitySection.jsx'
 import { dashboardKeys } from './dashboardKeys.js'
 
 const summaryCards = [
@@ -57,6 +58,7 @@ function DashboardPage() {
         <RecentTransactions />
         <OutstandingSection />
       </div>
+      <GroupActivitySection />
     </div>
   )
 }

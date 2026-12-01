@@ -12,7 +12,12 @@ let expireSession
 export const apiClient = axios.create({
   baseURL,
   withCredentials: true,
-  headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+  headers: {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    // Declares that this client understands ON_BEHALF / DEBT_PAYMENT rows and component-aware totals.
+    'X-Financial-Contract': '2',
+  },
 })
 
 export function configureSessionInterceptors(handlers) {

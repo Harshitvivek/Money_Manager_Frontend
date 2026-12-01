@@ -71,6 +71,12 @@ function OutstandingSection() {
             <div className="grid grid-cols-2 gap-4">
               <div><p className="text-sm text-muted">Loan receivable</p><p className="mt-1 break-all text-lg font-semibold"><DashboardAmount amount={data.currentReceivable} tone="positive" /></p></div>
               <div><p className="text-sm text-muted">Loan payable</p><p className="mt-1 break-all text-lg font-semibold"><DashboardAmount amount={data.currentPayable} tone="negative" /></p></div>
+              {data.combinedReceivable && data.combinedPayable && <>
+                <div><p className="text-sm text-muted">Paid on behalf, to receive</p><p className="mt-1 break-all text-lg font-semibold"><DashboardAmount amount={data.directPersonalReceivable} tone="positive" /></p></div>
+                <div><p className="text-sm text-muted">Paid on behalf, to pay</p><p className="mt-1 break-all text-lg font-semibold"><DashboardAmount amount={data.directPersonalPayable} tone="negative" /></p></div>
+                <div className="border-t border-line pt-3"><p className="text-sm text-muted">Total receivable</p><p className="mt-1 break-all text-lg font-semibold"><DashboardAmount amount={data.combinedReceivable} tone="positive" /></p></div>
+                <div className="border-t border-line pt-3"><p className="text-sm text-muted">Total payable</p><p className="mt-1 break-all text-lg font-semibold"><DashboardAmount amount={data.combinedPayable} tone="negative" /></p></div>
+              </>}
             </div>
             <p className="mt-4 text-xs leading-5 text-muted">Loan totals are not netted by person and exclude opening balances, so they may differ from the financial summary.</p>
           </div>

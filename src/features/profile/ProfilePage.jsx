@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
+import { Link } from 'react-router-dom'
 import { z } from 'zod'
 import { getCurrentUser, updateCurrentUser } from '../../api/user.api.js'
 import Button from '../../components/common/Button.jsx'
@@ -11,6 +12,9 @@ import Input from '../../components/common/Input.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
+import GroupIdentityCard from '../groups/GroupIdentityCard.jsx'
+import { groupIdentityOptions, groupsEnabled } from '../groups/groupActivation.js'
+import { capabilitiesOptions } from '../personal/personalQueries.js'
 
 const schema = z.object({ displayName: z.string().trim().min(1, 'Enter a display name.').max(100, 'Use at most 100 characters.') })
 
@@ -42,6 +46,20 @@ function ProfileEditor({ user, onCancel, onSaved }) {
   </form>
 }
 
+function GroupIdentitySection({ userId }) {
+  const capabilities = useQuery(capabilitiesOptions())
+  const enabled = groupsEnabled(capabilities.data)
+  const identity = useQuery({ ...groupIdentityOptions(userId), enabled })
+  if (!enabled) return null
+  return <Card className="p-5 sm:p-6">
+    <h2 className="mb-4 text-lg font-semibold text-ink">Groups identity</h2>
+    <DashboardResult query={identity} label="Groups identity">{(data) => data.activated
+      ? <GroupIdentityCard identity={data} />
+      : <p className="text-sm leading-6 text-muted">Groups is not active on your account. <Link to="/groups" className="font-semibold text-brand hover:text-brand-dark">Learn about Groups and activate it</Link> when you're ready.</p>}
+    </DashboardResult>
+  </Card>
+}
+
 function ProfilePage() {
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -69,6 +87,7 @@ function ProfilePage() {
       {editing ? <ProfileEditor user={user} onCancel={() => setEditing(false)} onSaved={onSaved} /> :
         <Button className="mt-6" variant="secondary" onClick={() => { setSaved(false); setEditing(true) }}>Edit display name</Button>}
     </>}</DashboardResult></Card>
+    <GroupIdentitySection userId={userId} />
   </div>
 }
 

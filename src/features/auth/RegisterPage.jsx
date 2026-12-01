@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { registerRequest } from '../../api/auth.api.js'
 import Button from '../../components/common/Button.jsx'
 import MobileNumberInput from './MobileNumberInput.jsx'
@@ -17,6 +17,8 @@ function RegisterPage() {
   const submission = useRef(null)
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const navigate = useNavigate()
+  const from = useLocation().state?.from
+  const returnState = typeof from === 'string' ? { from } : {}
   const { register, handleSubmit, setError, formState: { errors } } = useForm({
     resolver: zodResolver(registrationSchema),
     defaultValues: { mobileNumber: '', password: '', confirmPassword: '' },
@@ -35,7 +37,7 @@ function RegisterPage() {
     try {
       await registerRequest(credentials, { signal: controller.signal })
       if (!controller.signal.aborted) {
-        navigate('/login', { replace: true, state: { registrationSuccess: true } })
+        navigate('/login', { replace: true, state: { registrationSuccess: true, ...returnState } })
       }
     } catch (registrationError) {
       if (!controller.signal.aborted) {
@@ -58,7 +60,7 @@ function RegisterPage() {
       </form>
       <p className="mt-6 text-center text-sm text-muted">
         Already have an account?{' '}
-        <Link to="/login" className="font-semibold text-brand hover:text-brand-dark">Sign in</Link>
+        <Link to="/login" state={typeof from === 'string' ? { from } : undefined} className="font-semibold text-brand hover:text-brand-dark">Sign in</Link>
       </p>
     </AuthLayout>
   )

@@ -1,6 +1,7 @@
 import { apiClient } from './client.js'
 import { ApiError } from './errors.js'
 import { financialData, parseFinancialResponse } from './financialResponse.js'
+import { getDashboardGroupActivity } from './groupReport.api.js'
 import {
   dashboardAccountsSchema, monthlySummarySchema, outstandingSummarySchema,
   recentTransactionsSchema, summarySchema,
@@ -23,3 +24,4 @@ export async function getMonthlySummary(options) {
   return data
 }
 export const getOutstandingSummary = (options) => get('/dashboard/outstanding', outstandingSummarySchema, options)
+export { getDashboardGroupActivity }
