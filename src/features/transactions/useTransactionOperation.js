@@ -68,7 +68,16 @@ function useTransactionOperation() {
       setBusy(false)
     }
   }
-  const retry = () => { void run().catch((error) => setRetryError(error.message)) }
+  const retry = async () => {
+    try {
+      const result = await run()
+      setRecoveryMessage('The original operation was confirmed.')
+      return result
+    } catch (error) {
+      setRetryError(error.message)
+      return null
+    }
+  }
   const resolve = async () => {
     if (running.current || storageError) return
     running.current = true

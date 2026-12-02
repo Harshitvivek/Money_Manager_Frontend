@@ -4,6 +4,7 @@ import axios from 'axios'
 import { apiClient } from '../src/api/client.js'
 import { ApiError } from '../src/api/errors.js'
 import { capabilitiesSchema } from '../src/api/financialSchemas.js'
+import { getGroupPosition, listPaymentDecisions, listPositionActivity } from '../src/api/groupExpense.api.js'
 import { compensationBody, getGroupSettlement, listGroupSettlements, proposalBody, responseBody } from '../src/api/groupSettlement.api.js'
 import {
   basisChanged, canCompensate, compensationFormSchema, compensationPayload, compensationResponseOperation, mapSettlementFieldErrors,
@@ -13,6 +14,7 @@ import {
 import { executeTransaction, readPendingOperation } from '../src/features/transactions/pendingOperation.js'
 import { invalidateOperationEffects } from '../src/features/transactions/transactionQueries.js'
 import { useAuthStore } from '../src/store/auth.store.js'
+import { balancePhrase } from '../src/features/groups/groupExpenseFormat.js'
 
 const member = (id, username) => ({ kind: 'MEMBER', membershipId: String(id), username, displayName: null, groupId: '1', businessEntityId: null, name: null })
 const business = { kind: 'BUSINESS', membershipId: null, username: null, displayName: null, groupId: '2', businessEntityId: '5', name: 'Acme' }
@@ -35,6 +37,33 @@ const receiptJson = `{"id":7,"groupId":1,"positionId":3,"settlementId":5,"direct
   + '"allocations":[{"line":0,"kind":"SETTLED_LOT","sourceEventId":9,"sourceEventType":"EXPENSE_SHARE","lotEventId":9,"expenseId":70,"expenseRevision":0,"amount":12345678901234567.89}]}'
 const compHead = '"compensationHead":{"revision":0,"compensatedAmount":0.00,"uncompensatedAmount":12345678901234567.89},'
 const ok = (config, data) => ({ status: 200, config, headers: {}, data: `{"success":true,"data":${data}}` })
+
+test('balance workspace reads exact position, activity and decision IDs without scanning', async () => {
+  const old = apiClient.defaults.adapter
+  const requests = []
+  apiClient.defaults.adapter = async (config) => {
+    requests.push(config)
+    if (config.url.endsWith('/activity')) return ok(config, '{"items":[{"id":9007199254740993,"type":"SETTLEMENT","expenseId":null,"expenseRevision":null,"settlementId":9223372036854775807,"debtorMembershipId":11,"creditorMembershipId":12,"amount":200.00,"createdAt":"2026-01-12T10:00:00Z"}],"page":0,"size":20,"totalElements":1,"totalPages":1}')
+    if (config.url.endsWith('/payment-decisions')) return ok(config, '{"items":[{"id":9007199254740993,"kind":"COMPENSATION","settlementId":9223372036854775807,"positionId":3,"amount":50.00,"createdAt":"2026-01-12T10:00:00Z"}],"page":0,"size":20,"totalElements":1,"totalPages":1}')
+    return ok(config, `{"positionId":3,"kind":"SHARED_PAIR","revision":2,"parties":[${partyJson(11, 'asha')},${partyJson(12, 'ravi')}],"debtor":${partyJson(12, 'ravi')},"creditor":${partyJson(11, 'asha')},"amount":450.00}`)
+  }
+  try {
+    const position = await getGroupPosition('1', '3')
+    assert.equal(position.amount, '450.00')
+    assert.equal(balancePhrase(position, me(12)), 'You owe @asha')
+    assert.equal(balancePhrase(position, me(11)), '@ravi owes you')
+    assert.equal(balancePhrase({ debtor: business, creditor: member(21, 'emp') }, me(21)), 'Business owes you')
+    const activity = await listPositionActivity('1', '3')
+    assert.equal(activity.items[0].id, '9007199254740993')
+    assert.equal(activity.items[0].settlementId, '9223372036854775807')
+    assert.equal(activity.items[0].amount, '200.00')
+    const decisions = await listPaymentDecisions('1')
+    assert.equal(decisions.items[0].kind, 'COMPENSATION')
+    assert.equal(decisions.items[0].settlementId, '9223372036854775807')
+    assert.deepEqual(requests.map((request) => request.url), ['/groups/1/positions/3',
+      '/groups/1/positions/3/activity', '/groups/1/payment-decisions'])
+  } finally { apiClient.defaults.adapter = old }
+})
 
 test('settlement responses are parsed exactly and strictly; a confirmed record must carry its receipt', async () => {
   const old = apiClient.defaults.adapter

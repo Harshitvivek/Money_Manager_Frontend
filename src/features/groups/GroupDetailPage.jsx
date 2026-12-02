@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Archive, BarChart3, History, ReceiptText, UsersRound } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Archive, History, MoreHorizontal, UsersRound } from 'lucide-react'
 import { archiveGroup, leaveGroup, restoreGroup } from '../../api/groupMembership.api.js'
 import Badge from '../../components/common/Badge.jsx'
 import Button from '../../components/common/Button.jsx'
@@ -17,10 +17,13 @@ import { useCapabilities } from '../personal/personalQueries.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import ActionError from './ActionError.jsx'
-import { BalancesPanel, ExpensesPanel, PositionsPanel } from './GroupExpenses.jsx'
+import { ExpensesPanel } from './GroupExpenses.jsx'
+import { ExpenseQuickDialog } from './GroupExpenseDetailPage.jsx'
+import { PaymentDecisions, YourBalances } from './GroupBalances.jsx'
+import GroupFinancialActivity from './GroupFinancialActivity.jsx'
 import { expensePostingEnabled } from './groupExpenseQueries.js'
+import { rememberExpenseFocus } from './groupExpenseNavigation.js'
 import { InvitationsPanel, InviteLinksPanel, MembersPanel } from './GroupManagement.jsx'
-import { SettlementsPanel } from './GroupSettlements.jsx'
 import { settlementsEnabled } from './groupSettlementRules.js'
 import { PageControls, SectionHeader } from './GroupSection.jsx'
 import {
@@ -50,15 +53,6 @@ function Summary({ group }) {
 function GroupPending() {
   const operation = useTransactionOperation()
   return <PendingTransaction operation={operation} />
-}
-
-function FinancialPanels({ userId, group, canPost, settlementsOn, restricted = false }) {
-  return <>
-    <ExpensesPanel userId={userId} group={group} canPost={canPost} restricted={restricted} />
-    <SettlementsPanel userId={userId} group={group} enabled={settlementsOn} />
-    <BalancesPanel userId={userId} group={group} settlementsOn={settlementsOn} />
-    {group.type === 'SHARED_EXPENSES' && <PositionsPanel userId={userId} group={group} />}
-  </>
 }
 
 function ActivityPanel({ userId, group, restricted }) {
@@ -126,62 +120,123 @@ function LifecyclePanel({ group, writable }) {
   </Card>
 }
 
-function FormerMemberView({ userId, group, settlementsOn }) {
-  const me = group.myMembership
-  return <div className="space-y-6">
-    <GroupPending />
-    <p role="status" className="rounded-xl bg-canvas p-3 text-sm text-ink">
-      You {me.status === 'LEFT' ? 'left' : 'were removed from'} this group on <DateDisplay value={me.leftAt} />. You can see
-      your own past participation only. Your history{group.type === 'SHARED_EXPENSES' ? ', balances and settlements are' : ' and reimbursement claims are'} kept.
-    </p>
-    <Summary group={group} />
-    <GroupReportsLink groupId={group.id} />
-    <Card className="space-y-2 p-5 sm:p-6">
-      <h2 className="text-lg font-semibold text-ink">Your membership</h2>
-      <p className="text-sm text-muted">Role when you {me.status === 'LEFT' ? 'left' : 'were removed'}: {roleLabels[me.role]}</p>
-      <p className="text-sm text-muted">First joined <DateDisplay value={me.firstJoinedAt} /></p>
-      <p className="text-sm text-muted">{me.status === 'REMOVED'
-        ? 'To return, ask the owner or an admin to invite you directly.'
-        : 'To return, accept a new invitation or invite link.'}</p>
+const tabs = ['activity', 'balances', 'expenses', 'members']
+
+function GroupSidebar({ userId, groupId }) {
+  const [page, setPage] = useState(0)
+  const query = useQuery({ ...groupQueries.list(userId, page), enabled: true })
+  return <aside className="hidden xl:block">
+    <Card>
+      <div className="border-b border-line p-4 font-semibold"><Link to="/groups">Your groups</Link></div>
+      <DashboardResult query={query} label="groups">{(data) => <>
+        <ul>{data.items.map((item) => <li key={item.id}><Link to={`/groups/${item.id}`}
+          aria-current={item.id === groupId ? 'page' : undefined}
+          className={`flex min-h-11 items-center truncate px-4 text-sm hover:bg-canvas ${item.id === groupId ? 'bg-brand-soft font-semibold text-brand-dark' : ''}`}>{item.name}</Link></li>)}</ul>
+        <PageControls data={data} page={page} onPageChange={setPage} />
+      </>}</DashboardResult>
     </Card>
-    <FinancialPanels userId={userId} group={group} canPost={false} settlementsOn={settlementsOn} restricted />
-    <ActivityPanel userId={userId} group={group} restricted />
-  </div>
+  </aside>
 }
 
-function ActiveMemberView({ userId, group, writable, canPost, settlementsOn }) {
+function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn }) {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const tab = [...tabs, 'settings'].includes(params.get('tab')) ? params.get('tab') : 'activity'
   const me = group.myMembership
-  return <div className="space-y-6">
-    <GroupPending />
-    {group.status === 'ARCHIVED' && <p role="status" className="flex items-start gap-2 rounded-xl bg-canvas p-3 text-sm text-ink">
-      <Archive size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
-      This group is archived. History stays available, but nothing new can be added until the owner restores it.
-      {settlementsOn && ' Payments for existing balances can still be recorded and confirmed.'}
-    </p>}
-    {!writable && <p role="status" className="rounded-xl bg-canvas p-3 text-sm text-ink">Group changes are not available right now. You can still view this group.</p>}
-    <Summary group={group} />
-    <GroupReportsLink groupId={group.id} />
-    <FinancialPanels userId={userId} group={group} canPost={canPost} settlementsOn={settlementsOn} />
-    <MembersPanel userId={userId} group={group} writable={writable} />
-    {permissions.viewManagement(me) && <>
-      <InvitationsPanel userId={userId} group={group} writable={writable} />
-      <InviteLinksPanel userId={userId} group={group} writable={writable} />
-    </>}
-    <ActivityPanel userId={userId} group={group} />
-    <LifecyclePanel group={group} writable={writable} />
+  const restricted = me.status !== 'ACTIVE'
+  const expenseId = parseGroupId(params.get('expense'))
+  const groupReturn = `?tab=${tab === 'settings' ? 'activity' : tab}`
+  const openExpense = (event, id) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+        || !window.matchMedia('(max-width: 639px)').matches) return false
+    event.preventDefault()
+    const next = new URLSearchParams(params)
+    next.set('tab', tab)
+    next.set('expense', id)
+    navigate(`?${next}`)
+    return true
+  }
+  const closeExpense = () => {
+    const next = new URLSearchParams(params)
+    next.delete('expense')
+    navigate(`?${next}`, { replace: true })
+  }
+  const rememberExpense = () => {
+    const key = tab === 'activity' ? `group-feed-position:${userId}:${group.id}` : `group-expenses-position:${userId}:${group.id}`
+    sessionStorage.setItem(key, String(window.scrollY))
+    if (expenseId && (tab === 'activity' || tab === 'expenses')) rememberExpenseFocus(userId, group.id, tab, expenseId)
+  }
+  const actionClass = 'flex min-h-11 flex-1 items-center justify-center rounded-xl px-3 text-sm font-semibold'
+  return <div className="xl:grid xl:grid-cols-[14rem_minmax(0,1fr)] xl:gap-6">
+    <GroupSidebar userId={userId} groupId={group.id} />
+    <div className="min-w-0 pb-24 md:pb-0">
+      <div className="sticky top-18 z-10 -mx-5 mb-4 border-b border-line bg-white px-5 shadow-sm sm:-mx-8 sm:px-8 lg:-mx-10 lg:px-10 xl:mx-0 xl:rounded-xl xl:px-4">
+        <div className="flex min-h-12 items-center justify-between gap-3">
+          <div className="min-w-0"><Link to="/groups" className="text-xs font-medium text-brand">Groups</Link>
+            <h1 className="truncate text-base font-semibold">{group.name}</h1></div>
+          <div className="hidden gap-2 md:flex">
+            {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} bg-brand text-white hover:bg-brand-dark`}>Add expense</Link>}
+            <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} border border-line hover:bg-canvas`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
+          </div>
+          <details className="relative" onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.preventDefault()
+              event.currentTarget.open = false
+              event.currentTarget.querySelector('summary')?.focus()
+            }
+          }}>
+            <summary aria-label="Group menu" className="grid size-11 cursor-pointer list-none place-items-center rounded-xl hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand">
+              <MoreHorizontal size={22} aria-hidden="true" />
+            </summary>
+            <div className="absolute right-0 z-30 w-48 rounded-xl border border-line bg-white p-2 shadow-panel">
+              {reportsOn && <Link to={`/groups/${group.id}/reports`} className="flex min-h-11 items-center rounded-lg px-3 hover:bg-canvas"
+                onClick={(event) => { event.currentTarget.closest('details').open = false }}>Reports</Link>}
+              <Link to="?tab=settings" className="flex min-h-11 items-center rounded-lg px-3 hover:bg-canvas"
+                onClick={(event) => { event.currentTarget.closest('details').open = false }}>Group settings</Link>
+            </div>
+          </details>
+        </div>
+        <nav aria-label="Group sections" className="grid grid-cols-4">
+          {tabs.map((name) => <Link key={name} to={`?tab=${name}`} aria-current={tab === name ? 'page' : undefined}
+            className={`flex min-h-11 items-center justify-center border-b-2 text-xs font-semibold capitalize sm:text-sm ${tab === name ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink'}`}>{name}</Link>)}
+        </nav>
+      </div>
+      <div className="space-y-4">
+        <GroupPending />
+        {restricted && <p role="status" className="rounded-xl bg-canvas p-3 text-sm">You {me.status === 'LEFT' ? 'left' : 'were removed from'} this group. Only your participation, balances and settlements are visible.</p>}
+        {group.status === 'ARCHIVED' && <p role="status" className="flex gap-2 rounded-xl bg-canvas p-3 text-sm"><Archive size={18} aria-hidden="true" />This group is archived. History and existing settlements remain available.</p>}
+        {!writable && !restricted && <p role="status" className="rounded-xl bg-canvas p-3 text-sm">Group changes are not available right now. You can still view this group.</p>}
+        <section hidden={tab !== 'activity'} aria-label="Activity"><GroupFinancialActivity userId={userId} group={group} active={tab === 'activity'} openExpense={openExpense} /></section>
+        <section hidden={tab !== 'balances'} aria-label="Balances" className="space-y-4">
+          <PaymentDecisions userId={userId} group={group} active={tab === 'balances'} />
+          <YourBalances userId={userId} group={group} enabled={settlementsOn} active={tab === 'balances'} />
+          <Link to={`/groups/${group.id}/settlements`} className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 font-semibold text-ink hover:bg-canvas">All payments and history</Link>
+        </section>
+        <section hidden={tab !== 'expenses'} aria-label="Expenses" className="space-y-4">
+          <ExpensesPanel userId={userId} group={group} canPost={false} restricted={restricted} active={tab === 'expenses'} openExpense={openExpense} />
+        </section>
+        <section hidden={tab !== 'members'} aria-label="Members" className="space-y-4">
+          {restricted && <Card className="p-5 text-sm"><p className="font-semibold">Your membership</p>
+            <p>{roleLabels[me.role]} · {membershipStatusLabels[me.status]}</p>
+            <p className="mt-2 text-muted">The member directory is available only to active members.</p></Card>}
+          {!restricted && <MembersPanel userId={userId} group={group} writable={writable} />}
+          {permissions.viewManagement(me) && <><InvitationsPanel userId={userId} group={group} writable={writable} />
+            <InviteLinksPanel userId={userId} group={group} writable={writable} /></>}
+        </section>
+        <section hidden={tab !== 'settings'} aria-label="Group settings" className="space-y-4">
+          <Summary group={group} />
+          <ActivityPanel userId={userId} group={group} restricted={restricted} />
+          <LifecyclePanel group={group} writable={writable} />
+        </section>
+      </div>
+      <ExpenseQuickDialog userId={userId} group={group} expenseId={expenseId} onClose={closeExpense}
+        groupReturn={groupReturn} remember={rememberExpense} />
+      <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-line bg-white px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
+        {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} bg-brand text-white hover:bg-brand-dark`}>Add expense</Link>}
+        <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} border border-line hover:bg-canvas`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
+      </div>
+    </div>
   </div>
-}
-
-function GroupReportsLink({ groupId }) {
-  const capabilities = useCapabilities()
-  if (capabilities.data?.groupReports !== true) return null
-  return <Card className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
-    <div><h2 className="font-semibold text-ink">Group reports</h2>
-      <p className="mt-1 text-sm text-muted">Explore group spend, categories, member shares and expense history.</p></div>
-    <Link to={`/groups/${groupId}/reports`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark">
-      <BarChart3 size={17} aria-hidden="true" /> View reports
-    </Link>
-  </Card>
 }
 
 function GroupDetail({ userId, groupId }) {
@@ -199,13 +254,11 @@ function GroupDetail({ userId, groupId }) {
     </div>
   }
   const group = query.data
-  return <div className="space-y-6">
-    <PageHeader eyebrow={<Link to="/groups" className="hover:text-ink">Groups</Link>} title={group.name} />
+  return <div>
     {query.isError && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">Could not refresh this group. Showing the last loaded details.</p>}
-    {group.myMembership.status === 'ACTIVE'
-      ? <ActiveMemberView userId={userId} group={group} writable={writable}
-        canPost={group.status === 'ACTIVE' && expensePostingEnabled(capabilities.data, group)} settlementsOn={settlementsOn} />
-      : <FormerMemberView userId={userId} group={group} settlementsOn={settlementsOn} />}
+    <Workspace userId={userId} group={group} writable={writable}
+      canPost={group.myMembership.status === 'ACTIVE' && group.status === 'ACTIVE' && expensePostingEnabled(capabilities.data, group)}
+      settlementsOn={settlementsOn} reportsOn={capabilities.data?.groupReports === true} />
   </div>
 }
 

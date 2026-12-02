@@ -24,6 +24,7 @@ import {
 } from './groupRules.js'
 import { inviteLinkUrl } from './inviteCode.js'
 import { useGroupAction } from './useGroupAction.js'
+import { useDebounced } from './useDebounced.js'
 
 const name = (person) => person.displayName ? `${person.displayName} (@${person.username})` : `@${person.username}`
 
@@ -52,10 +53,12 @@ const memberActions = {
 
 export function MembersPanel({ userId, group, writable }) {
   const me = group.myMembership
-  const [status, setStatus] = useState('ACTIVE')
+  const [status, setStatus] = useState('')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [pending, setPending] = useState(null)
-  const query = useQuery(groupQueries.members(userId, group.id, status, page))
+  const term = useDebounced(search.trim(), 300)
+  const query = useQuery(groupQueries.members(userId, group.id, status || null, page, term))
   const action = useGroupAction()
   const close = () => { if (!action.pending) { setPending(null); action.clearError() } }
   const confirm = () => action.run(() => memberActions[pending.kind].send(group, pending.member), { onSuccess: () => setPending(null) })
@@ -72,11 +75,13 @@ export function MembersPanel({ userId, group, writable }) {
   return <Card>
     <SectionHeader title="Members" action={<div className="w-40">
       <Select label="Show" value={status} onChange={(event) => { setStatus(event.target.value); setPage(0) }}>
-        <option value="ACTIVE">Active</option><option value="LEFT">Left</option><option value="REMOVED">Removed</option>
+        <option value="">All statuses</option><option value="ACTIVE">Active</option><option value="LEFT">Left</option><option value="REMOVED">Removed</option>
       </Select></div>} />
+    <div className="border-b border-line px-5 py-4"><Input label="Search members" type="search" value={search} maxLength={100}
+      onChange={(event) => { setSearch(event.target.value); setPage(0) }} /></div>
     <DashboardResult query={query} label="members">{(data) => data.items.length === 0
-      ? <EmptyState icon={UsersRound} title={`No ${membershipStatusLabels[status].toLowerCase()} members`}
-        description={status === 'ACTIVE' ? 'Nobody is active in this group.' : 'Former members keep their history; they will be listed here.'} />
+      ? <EmptyState icon={UsersRound} title="No matching members"
+        description="Try another search or membership status." />
       : <>
         <ul className="divide-y divide-line">{data.items.map((member) => <li key={member.id}
           className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
@@ -89,6 +94,7 @@ export function MembersPanel({ userId, group, writable }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={member.role === 'MEMBER' ? 'neutral' : 'positive'}>{roleLabels[member.role]}</Badge>
+            <Badge>{membershipStatusLabels[member.status]}</Badge>
             {controls(member).map((kind) => <Button key={kind} variant={memberActions[kind].destructive ? 'ghost' : 'secondary'}
               onClick={() => setPending({ kind, member })}>{memberActions[kind].title}</Button>)}
           </div>

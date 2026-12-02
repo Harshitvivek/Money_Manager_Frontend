@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 
-function Modal({ open, onClose, title, children, footer }) {
+function Modal({ open, onClose, title, children, footer, footerClassName = '', sheet = false }) {
   const dialogRef = useRef(null)
   const titleId = useId()
 
@@ -28,7 +28,9 @@ function Modal({ open, onClose, title, children, footer }) {
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-panel border border-line bg-white p-0 text-ink shadow-panel"
+      className={sheet
+        ? 'm-0 mt-auto max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-panel border border-line bg-white p-0 pb-[env(safe-area-inset-bottom)] text-ink shadow-panel sm:m-auto sm:w-[calc(100%-2rem)] sm:max-w-lg sm:rounded-panel'
+        : 'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-panel border border-line bg-white p-0 text-ink shadow-panel'}
     >
       <div className="flex items-center justify-between gap-4 border-b border-line px-6 py-4">
         <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
@@ -37,7 +39,7 @@ function Modal({ open, onClose, title, children, footer }) {
         </button>
       </div>
       <div className="px-6 py-5">{children}</div>
-      {footer && <div className="flex flex-wrap justify-end gap-3 border-t border-line px-6 py-4">{footer}</div>}
+      {footer && <div className={`flex flex-wrap justify-end gap-3 border-t border-line px-6 py-4 ${footerClassName}`}>{footer}</div>}
     </dialog>
   )
 }

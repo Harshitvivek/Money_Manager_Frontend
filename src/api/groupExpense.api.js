@@ -59,9 +59,20 @@ export const expensePreviewSchema = z.strictObject({
   ? preview.businessClaim !== null && preview.splitMethod === null && preview.allocations.length === 0
   : preview.businessClaim === null && preview.splitMethod !== null && preview.rounding !== null)
 
-export const positionPageSchema = pageOf(z.strictObject({
+export const positionSchema = z.strictObject({
   positionId: id, kind: z.enum(['SHARED_PAIR', 'BUSINESS_CLAIM']), revision: count, parties: z.array(positionParty),
   debtor: positionParty.nullable(), creditor: positionParty.nullable(), amount: money,
+})
+export const positionPageSchema = pageOf(positionSchema)
+
+export const positionActivitySchema = pageOf(z.strictObject({
+  id, type: z.enum(['EXPENSE_SHARE', 'BUSINESS_CLAIM', 'SHARE_ADJUSTMENT', 'CLAIM_ADJUSTMENT', 'SETTLEMENT', 'COMPENSATION']),
+  expenseId: id.nullable(), expenseRevision: count.nullable(), settlementId: id.nullable(),
+  debtorMembershipId: id.nullable(), creditorMembershipId: id.nullable(), amount: money, createdAt: instant,
+}))
+
+export const paymentDecisionSchema = pageOf(z.strictObject({
+  id, kind: z.enum(['SETTLEMENT', 'COMPENSATION']), settlementId: id, positionId: id, amount: money, createdAt: instant,
 }))
 
 export const balancesSchema = z.strictObject({
@@ -92,6 +103,15 @@ const obligationChange = z.strictObject({
 })
 const directedBalance = z.strictObject({ debtor: positionParty.nullable(), creditor: positionParty.nullable(), amount: money })
 const changeKind = z.enum(['CREATED', 'CORRECTED', 'REVERSED'])
+
+const workspaceEvent = z.strictObject({
+  id, source: count, resourceId: id, kind: z.enum(['CREATED', 'CORRECTED', 'REVERSED', 'SETTLEMENT']),
+  expenseKind: expenseKind.nullable(), status: text, description: text.nullable(), username: text.nullable(),
+  displayName: text.nullable(), amount: money.nullable(), myShare: money.nullable(), createdAt: instant,
+})
+const workspaceCursor = z.strictObject({ time: instant, source: count, id })
+export const workspaceActivitySchema = z.strictObject({ items: z.array(workspaceEvent), next: workspaceCursor.nullable() })
+export const workspaceBalanceSchema = z.strictObject({ netOutstanding: money })
 
 export const expenseChangePreviewSchema = z.strictObject({
   groupId: id, groupRevision: count, currency: z.literal('INR'), expenseId: id, expectedRevision: count,
@@ -184,12 +204,23 @@ export function groupExpenseChangeBody(payload) {
 
 const get = async (schema, path, params, signal) => financialData(await apiClient.get(path, { ...config, params, signal }), schema)
 
+export const listFinancialActivity = (groupId, { cursor, size = 20, signal } = {}) => get(workspaceActivitySchema,
+  `${groupPath(groupId)}/financial-activity`, cursor ? { beforeTime: cursor.time, beforeSource: cursor.source, beforeId: cursor.id, size } : { size }, signal)
+export const getMyGroupBalance = (groupId, { signal } = {}) =>
+  get(workspaceBalanceSchema, `${groupPath(groupId)}/balances/mine`, undefined, signal)
+
 export const listGroupExpenses = (groupId, { params, signal } = {}) => get(groupExpensePageSchema, `${groupPath(groupId)}/expenses`, params, signal)
 export const getGroupExpense = (groupId, expenseId, { signal } = {}) =>
   get(groupExpenseSchema, `${groupPath(groupId)}/expenses/${requireId(expenseId)}`, undefined, signal)
 export const getGroupBalances = (groupId, { page = 0, size = 20, signal } = {}) =>
   get(balancesSchema, `${groupPath(groupId)}/balances`, { page, size }, signal)
 export const listGroupPositions = (groupId, { params, signal } = {}) => get(positionPageSchema, `${groupPath(groupId)}/positions`, params, signal)
+export const getGroupPosition = (groupId, positionId, { signal } = {}) =>
+  get(positionSchema, `${groupPath(groupId)}/positions/${requireId(positionId)}`, undefined, signal)
+export const listPositionActivity = (groupId, positionId, { page = 0, size = 20, signal } = {}) =>
+  get(positionActivitySchema, `${groupPath(groupId)}/positions/${requireId(positionId)}/activity`, { page, size }, signal)
+export const listPaymentDecisions = (groupId, { page = 0, size = 20, signal } = {}) =>
+  get(paymentDecisionSchema, `${groupPath(groupId)}/payment-decisions`, { page, size }, signal)
 export const listGroupCategories = (groupId, { status = 'ACTIVE', search, page = 0, size = 100, signal } = {}) =>
   get(groupCategoryPageSchema, `${groupPath(groupId)}/categories`, { ...(status && { status }), ...(search && { search }), page, size }, signal)
 

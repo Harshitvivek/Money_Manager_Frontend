@@ -108,7 +108,7 @@ export function ParticipantPicker({ form, values, members, me, userId, groupId, 
         const id = `participant-${item.membershipId}`
         return <li key={item.membershipId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
           <input id={id} type="checkbox" className="size-5 shrink-0 accent-brand" {...register(`participants.${index}.selected`)} />
-          <label htmlFor={id} className="min-w-0 flex-1 break-words text-sm">{String(member.id) === String(me.id) ? `You (${memberLabel(member)})` : memberLabel(member)}</label>
+          <label htmlFor={id} className="flex min-h-11 min-w-0 flex-1 items-center break-words text-sm">{String(member.id) === String(me.id) ? `You (${memberLabel(member)})` : memberLabel(member)}</label>
           {item.selected && values.method === 'EXACT' && <div className="w-full sm:w-40">
             <Input aria-label={`Amount for ${member.username}`} inputMode="decimal" placeholder="0.00" {...register(`participants.${index}.amount`)}
               error={form.formState.errors.participants?.[index]?.amount?.message} /></div>}
@@ -127,12 +127,16 @@ export function ParticipantPicker({ form, values, members, me, userId, groupId, 
       <Button variant="ghost" disabled={page + 1 >= query.data.totalPages} onClick={() => setPage(page + 1)}>Next members</Button>
     </div>}
     {values.method === 'EQUAL' && <p className="text-sm text-muted">Equal shares are calculated exactly by the server; any leftover paise go one each to the lowest member IDs.</p>}
+    {values.method !== 'EQUAL' && !progress && <p className="text-sm text-muted">Enter valid amounts to see what remains unallocated.</p>}
     {progress && values.method === 'EXACT' && <p className={cx('text-sm', netDirection(progress.remaining).sign === 0 ? 'text-muted' : 'text-negative')}>
       Allocated {amountOf(progress.allocated)} of {amountOf(progress.target)}
       {netDirection(progress.remaining).sign > 0 && <> · {amountOf(progress.remaining)} left</>}
       {netDirection(progress.remaining).sign < 0 && <> · {amountOf(netDirection(progress.remaining).amount)} too much</>}</p>}
     {progress && values.method === 'PERCENT' && <p className={cx('text-sm', progress.remaining === '0.0000' ? 'text-muted' : 'text-negative')}>
       Allocated {progress.allocated}% of 100.0000%{progress.remaining !== '0.0000' && ` · ${progress.remaining.replace(/^-/, '')}% ${progress.remaining.startsWith('-') ? 'too much' : 'left'}`}</p>}
+    {progress && values.method !== 'EQUAL' && selectedParticipants(values).some((item) =>
+      !(values.method === 'EXACT' ? item.amount : item.percentage).trim()) &&
+      <p className="text-xs text-muted">Blank shares are not yet allocated and must be entered before posting.</p>}
     {error && <p role="alert" className="text-sm text-negative">{error}</p>}
   </fieldset>
 }

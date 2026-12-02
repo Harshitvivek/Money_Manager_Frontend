@@ -72,7 +72,7 @@ function summary(item) {
   return { text: `${item.kind === 'update' ? `Correction #${item.id} · ${item.payload.type}` : `New transaction · ${item.payload.type}`} · ${item.payload.transactionDate} · `, amount: item.payload.amount }
 }
 
-function PendingTransaction({ operation }) {
+function PendingTransaction({ operation, onRetrySuccess }) {
   if (operation.storageError) return <Card role="alert" className="p-5 text-negative">{operation.storageError} No new financial operation can be submitted.</Card>
   if (!operation.pending) return operation.cacheError || operation.recoveryMessage
     ? <Card role="status" className="p-5">{operation.cacheError || operation.recoveryMessage}</Card> : null
@@ -107,7 +107,9 @@ function PendingTransaction({ operation }) {
       {groupVersion.description && <p className="whitespace-pre-wrap">Description: {groupVersion.description}</p>}
       {groupVersion.split && <p>{groupVersion.split.participants.length} participant{groupVersion.split.participants.length === 1 ? '' : 's'}</p>}
       {groupVersion.groupCategoryId && <p>Group category #{groupVersion.groupCategoryId}</p>}
-      <p>No personal account is changed by this operation.</p>
+      <p>{groupVersion.myPersonalPosting
+        ? 'This operation includes your selected private posting.'
+        : 'No personal account is changed by this operation.'}</p>
       <Link className="inline-block font-semibold text-brand" to={item.expenseId ? `/groups/${item.groupId}/expenses/${item.expenseId}` : `/groups/${item.groupId}`}>{item.expenseId ? 'Open expense' : 'Open group'}</Link>
     </div>}
     {settlementNouns[item.kind] && <div className="space-y-1 break-words text-sm text-muted">
@@ -133,7 +135,9 @@ function PendingTransaction({ operation }) {
     {operation.retryError && <p role="alert" className="text-sm text-negative">{operation.retryError}</p>}
     {operation.recoveryMessage && <p role="status" className="text-sm">{operation.recoveryMessage}</p>}
     {operation.cacheError && <p role="alert" className="text-sm text-negative">{operation.cacheError}</p>}
-    <Button disabled={operation.busy} onClick={operation.retry}>{operation.busy ? 'Retrying…' : 'Retry original operation'}</Button>
+    <Button disabled={operation.busy} onClick={() => { void operation.retry().then((result) => {
+      if (result) onRetrySuccess?.(result, item)
+    }) }}>{operation.busy ? 'Retrying…' : 'Retry original operation'}</Button>
     {!item.definitive && <div className="space-y-2">
       <p className="text-sm text-muted">If you no longer want to retry, check the result and prevent any delayed submission. A recorded result still requires an exact retry.</p>
       <Button variant="secondary" disabled={operation.busy} onClick={operation.resolve}>Check result and stop if not applied</Button>

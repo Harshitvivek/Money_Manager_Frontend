@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
@@ -8,6 +8,7 @@ import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
 import Input from '../../components/common/Input.jsx'
+import Modal from '../../components/common/Modal.jsx'
 import Select from '../../components/common/Select.jsx'
 import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import Textarea from '../../components/common/Textarea.jsx'
@@ -18,7 +19,8 @@ import { useCapabilities } from '../personal/personalQueries.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import { CategoryField, ParticipantPicker, Row } from './GroupExpenseFields.jsx'
-import { emptyExpenseForm, expenseFormSchema, expensePayload, mapExpenseFieldErrors, MAX_PARTICIPANTS, previewPayload } from './groupExpenseForm.js'
+import { emptyExpenseForm, expenseFormSchema, expensePayload, mapExpenseFieldErrors, MAX_PARTICIPANTS, previewPayload,
+  selectedParticipants, splitMethodLabels } from './groupExpenseForm.js'
 import { memberLabel } from './groupExpenseFormat.js'
 import { expenseKindOf, expensePostingEnabled, groupExpenseQueries } from './groupExpenseQueries.js'
 import { groupErrorMessage, groupQueries, isStale, parseGroupId } from './groupRules.js'
@@ -36,6 +38,7 @@ function PreviewBody({ preview, me }) {
   if (preview.expenseKind === 'BUSINESS') {
     const claim = preview.businessClaim
     return <div className="space-y-2">
+      <Row label="Employee paid (you)">{amountOf(preview.amount)}</Row>
       <Row label="Business spend increases by">{amountOf(preview.amount)}</Row>
       <Row label={`${claim.business.name} (the business) will owe you`}>{amountOf(claim.amount)}</Row>
       <p className="text-xs text-muted">Recorded immediately when you post. No colleague owes any part of it.</p>
@@ -43,7 +46,7 @@ function PreviewBody({ preview, me }) {
   }
   const mine = (id) => id === String(me.id)
   return <div className="space-y-3">
-    <Row label="Total">{amountOf(preview.amount)}</Row>
+    <Row label="You paid">{amountOf(preview.amount)}</Row>
     <ul className="divide-y divide-line rounded-xl border border-line">{preview.allocations.map((item) => <li key={item.membershipId}
       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
       <span className="min-w-0 break-words">{mine(item.membershipId) ? 'You' : memberLabel(item.member)}
@@ -68,7 +71,8 @@ function PreviewPanel({ query, settled, current, expectedRevision, me }) {
   else if (settled !== current || (query.isFetching && !query.isError)) content = <p className="text-muted" aria-live="polite">Calculating…</p>
   else if (query.isError) {
     const fields = mapExpenseFieldErrors(query.error?.errors).map(([, text]) => text)
-    content = <div role="alert" className="space-y-1 text-negative"><p>{groupErrorMessage(query.error)}</p>{fields.map((text) => <p key={text}>{text}</p>)}</div>
+    content = <div role="alert" className="space-y-1 text-negative"><p>{groupErrorMessage(query.error)}</p>{fields.map((text) => <p key={text}>{text}</p>)}
+      <Button variant="secondary" onClick={() => void query.refetch()}>Retry preview</Button></div>
   } else if (query.data && query.data.groupRevision !== expectedRevision) {
     content = <p role="alert" className="text-negative">This group changed while you were filling in the form. The latest details are loading; review the form before posting.</p>
   } else if (query.data) content = <PreviewBody preview={query.data} me={me} />
@@ -80,7 +84,7 @@ function PreviewPanel({ query, settled, current, expectedRevision, me }) {
 }
 
 
-function ExpenseForm({ userId, group, members, memberTotal, operation, personalEnabled }) {
+function ExpenseForm({ userId, group, members, memberTotal, operation, personalEnabled, postingReason, retryCapabilities }) {
   const navigate = useNavigate()
   const me = group.myMembership
   const kind = expenseKindOf(group)
@@ -97,7 +101,24 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
   const [moneyAccountId, setMoneyAccountId] = useState('')
   const [expenseCategoryId, setExpenseCategoryId] = useState('')
   const [partyAccounts, setPartyAccounts] = useState({})
+  const [splitOpen, setSplitOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [keyboardOffset, setKeyboardOffset] = useState(0)
   const lock = useRef(false)
+
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return undefined
+    const update = () => setKeyboardOffset(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop))
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    return () => {
+      viewport.removeEventListener('resize', update)
+      viewport.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [])
 
   const current = previewPayload({ ...values, participants: values.participants ?? [] }, group.revision)
   const currentKey = current ? JSON.stringify(current) : null
@@ -106,7 +127,7 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
   const preview = useQuery(groupExpenseQueries.preview(userId, group.id, settled))
   const previewReady = Boolean(current && settledKey === currentKey && preview.data && !preview.isFetching && !preview.isError
     && preview.data.groupRevision === group.revision)
-  const linked = personalEnabled && privateChoice === 'LINKED'
+  const linked = privateChoice === 'LINKED'
   const parties = useMemo(() => {
     if (!previewReady) return []
     if (kind === 'BUSINESS') return [{ partyKind: 'BUSINESS', key: 'BUSINESS:',
@@ -117,21 +138,21 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
     }))
   }, [previewReady, preview.data, kind])
   const needsCategory = kind === 'SHARED' && previewReady && !/^0(?:\.0{1,2})?$/.test(preview.data.payerShare)
-  const choices = privateOptions(userId, linked && previewReady, group.id, {
+  const choices = privateOptions(userId, linked && personalEnabled && previewReady, group.id, {
     money: true, person: parties.length > 0, category: needsCategory,
   })
   const money = useQuery(choices.money)
   const person = useQuery(choices.person)
   const personalCategories = useQuery(choices.categories)
-  const optionsPending = linked && previewReady && (money.isPending || (parties.length > 0 && person.isPending)
+  const optionsPending = linked && personalEnabled && previewReady && (money.isPending || (parties.length > 0 && person.isPending)
     || (needsCategory && personalCategories.isPending))
-  const optionsError = linked && previewReady && (money.isError || (parties.length > 0 && person.isError)
+  const optionsError = linked && personalEnabled && previewReady && (money.isError || (parties.length > 0 && person.isError)
     || (needsCategory && personalCategories.isError))
   const selectedMoney = Boolean(moneyAccountId)
   const selectedCategory = !needsCategory || Boolean(expenseCategoryId)
   const mappingsReady = parties.length <= 50 && parties.every((party) =>
     Boolean(partyAccounts[party.key]))
-  const privateDraft = linked && previewReady && selectedMoney && selectedCategory && mappingsReady ? {
+  const privateDraft = linked && personalEnabled && previewReady && selectedMoney && selectedCategory && mappingsReady ? {
     ...current,
     myPersonalPosting: {
       moneyAccountId,
@@ -143,12 +164,12 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
     },
   } : null
   const privatePreview = useQuery(groupProjectionQueries.draftPreview(userId, group.id, privateDraft))
-  const privateReady = !linked || Boolean(privateDraft && privatePreview.data && !privatePreview.isFetching
+  const privateReady = !linked || Boolean(personalEnabled && privateDraft && privatePreview.data && !privatePreview.isFetching
     && !privatePreview.isError && privatePreview.data.groupRevision === group.revision)
   const blocked = operation.busy || Boolean((operation.pending && !operation.pending.definitive) || operation.storageError)
 
   async function submit(formValues) {
-    if (lock.current || !previewReady || !privateReady) return
+    if (lock.current || blocked || postingReason || !previewReady || !privateReady) return
     lock.current = true
     setMessage(null)
     try {
@@ -157,6 +178,7 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
       const ack = await operation.run({ kind: 'group-expense-create', groupId: String(group.id), expenseKind: kind, payload })
       navigate(`/groups/${group.id}/expenses/${ack.resourceId}`, { replace: true })
     } catch (failure) {
+      setReviewOpen(false)
       const fields = mapExpenseFieldErrors(failure.errors)
       for (const [field, text] of fields) setError(field, { type: 'server', message: text })
       const uncertain = !failure.status || failure.status >= 500 || failure.status === 408 || failure.status === 429
@@ -169,9 +191,47 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
     }
   }
 
-  return <form data-financial-form="true" data-dirty={isDirty || linked} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]" noValidate onSubmit={(event) => void handleSubmit(submit)(event)}>
+  const review = <>
+    <PreviewPanel query={preview} settled={settledKey} current={currentKey} expectedRevision={group.revision} me={me} />
+    {linked && <section aria-label="Private preview" className="space-y-2 rounded-xl bg-canvas p-4 text-sm">
+      <h2 className="font-semibold">Your private preview</h2>
+      {!personalEnabled ? <p role="alert" className="text-negative">Private linking is unavailable. Your choices are saved in this draft; retry the capability or explicitly choose group-only.</p>
+        : !privateDraft ? <p className="text-muted">Choose your private accounts and category for an exact server preview.</p>
+          : privatePreview.isPending || privatePreview.isFetching ? <p role="status">Calculating private effects…</p>
+            : privatePreview.isError ? <div role="alert" className="space-y-2 text-negative"><p>{groupErrorMessage(privatePreview.error)}. No expense has been posted.</p>
+              <Button variant="secondary" onClick={() => void privatePreview.refetch()}>Retry private preview</Button></div>
+              : privatePreview.data && <>
+                <Row label="Your personal expense">{amountOf(privatePreview.data.expenseAmount)}</Row>
+                <Row label="Your money account movement">{amountOf(privatePreview.data.moneyChange)}</Row>
+                {privatePreview.data.privateEffects.filter((effect) => effect.accountId !== moneyAccountId).map((effect) =>
+                  <Row key={effect.accountId} label={(person.data ?? []).find((account) => account.id === effect.accountId)?.name ?? `Private account #${effect.accountId}`}>
+                    {amountOf(effect.change)}
+                  </Row>)}
+                <p className="text-xs text-muted">This links only your own private ledger to the new group expense. Posting checks the latest balances and membership again.</p>
+              </>}
+      {(!personalEnabled || privatePreview.isError) && <div className="flex flex-wrap gap-2">
+        {!personalEnabled && <Button variant="secondary" onClick={retryCapabilities}>Retry capability</Button>}
+        <Button variant="secondary" onClick={() => setPrivateChoice('GROUP_ONLY')}>Use group-only instead</Button>
+      </div>}
+    </section>}
+    {postingReason && <p role="alert" className="text-sm text-negative">{postingReason} Your draft is preserved.
+      <button type="button" className="ml-1 underline" onClick={retryCapabilities}>Retry capabilities</button></p>}
+    {blocked && !operation.busy && <p className="text-sm text-muted">Resolve the saved financial operation shown above before posting a new one.</p>}
+  </>
+  const postDisabled = blocked || Boolean(postingReason) || !previewReady || !privateReady
+  const postLabel = operation.busy ? 'Posting…' : kind === 'BUSINESS' ? 'Post work expense' : 'Post expense'
+  const openReview = handleSubmit(() => setReviewOpen(true), (invalid) => {
+    if (invalid.split || invalid.participants) setSplitOpen(true)
+  })
+
+  return <form data-financial-form="true" data-dirty={isDirty || linked} className="grid min-h-[calc(100dvh-12rem)] gap-6 pb-28 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-0" noValidate onSubmit={(event) => {
+    if (splitOpen) { event.preventDefault(); return }
+    if (!reviewOpen && !window.matchMedia('(min-width: 1024px)').matches) void openReview(event)
+    else void handleSubmit(submit)(event)
+  }}>
     <Card className="space-y-4 p-5 sm:p-6">
       {message && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">{message}</p>}
+      {postingReason && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">{postingReason} Your draft is preserved.</p>}
       <p className="rounded-xl bg-canvas p-3 text-sm text-ink">
         {kind === 'BUSINESS'
           ? <>You are the claimant: record only work costs you paid yourself. The business will owe you the full amount.</>
@@ -180,26 +240,40 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
           : 'Group-only recording does not move a personal account or change personal reports.'}
       </p>
       <Input label="Amount (INR)" inputMode="decimal" required autoComplete="off" {...register('amount')} error={errors.amount?.message} />
-      <Input label="Date" type="date" required {...register('transactionDate')} error={errors.transactionDate?.message} />
       <Textarea label="Description" required maxLength={500} {...register('description')} error={errors.description?.message} className="min-h-20" />
+      <Input label="Date" type="date" required {...register('transactionDate')} error={errors.transactionDate?.message} />
+      {kind === 'BUSINESS' && <p className="rounded-xl bg-canvas p-3 text-sm">Employee paid: you. The business owes you the full amount.</p>}
       <CategoryField userId={userId} group={group} value={values.groupCategoryId} error={errors.groupCategoryId?.message}
         onChange={(id) => setValue('groupCategoryId', id, { shouldValidate: true, shouldDirty: true })} />
-      {kind === 'SHARED' && <ParticipantPicker form={form} values={{ ...values, participants: values.participants ?? [] }} members={members} me={me}
-        userId={userId} groupId={group.id} error={errors.split?.message} />}
-      {personalEnabled && <section className="space-y-4 rounded-xl border border-line p-4">
-        <h2 className="font-semibold">Your private ledger</h2>
+      {kind === 'SHARED' && <>
+        <button type="button" onClick={() => setSplitOpen(true)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-line p-4 text-left hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+          <span><span className="block font-semibold">Split expense</span>
+            <span className="text-sm text-muted">{splitMethodLabels[values.method]} · {selectedParticipants(values).length} selected</span></span>
+          <span className="text-sm font-semibold text-brand">Edit</span>
+        </button>
+        {errors.split?.message && <p role="alert" className="text-sm text-negative">{errors.split.message}</p>}
+        <Modal open={splitOpen} onClose={() => setSplitOpen(false)} title="Split expense"
+          footer={<Button onClick={() => setSplitOpen(false)}>Done</Button>}>
+          <ParticipantPicker form={form} values={{ ...values, participants: values.participants ?? [] }} members={members} me={me}
+            userId={userId} groupId={group.id} error={errors.split?.message} />
+        </Modal>
+      </>}
+      {(personalEnabled || linked) && <details className="rounded-xl border border-line p-4">
+        <summary className="min-h-11 cursor-pointer font-semibold">Your private ledger (optional)</summary>
+        <div className="space-y-4">
         <Select label="Personal posting" value={privateChoice} onChange={(event) => setPrivateChoice(event.target.value)}>
           <option value="GROUP_ONLY">Group-only — no personal account movement</option>
-          <option value="LINKED">Link my personal account</option>
+          <option value="LINKED" disabled={!personalEnabled}>Link my personal account</option>
         </Select>
         {linked && <>
           <p className="text-sm text-muted">Only you can see these choices. Group and private postings succeed together; choose group-only explicitly if you do not want to link.</p>
+          {!personalEnabled && <p role="alert" className="text-sm text-negative">Private linking is unavailable. Retry or explicitly select group-only; your choices remain in the draft.</p>}
           {!previewReady && <p className="text-sm text-muted">Complete the group expense to choose the required private accounts.</p>}
           {optionsPending && <SkeletonLoader label="Loading your private accounts" className="h-20 w-full" />}
           {optionsError && <p role="alert" className="text-sm text-negative">Your private options could not be loaded.
             <button type="button" className="ml-1 underline" onClick={() => { void money.refetch(); void person.refetch(); void personalCategories.refetch() }}>Retry</button>
           </p>}
-          {previewReady && !optionsPending && !optionsError && <>
+          {personalEnabled && previewReady && !optionsPending && !optionsError && <>
             <PagedOptionSelect label="Your active money account" value={moneyAccountId} onChange={setMoneyAccountId}
               query={(params) => privateOptionPage(userId, 'MONEY', params)} itemLabel={(account) => account.name} emptyLabel="Choose your account" />
             {needsCategory && <PagedOptionSelect label="Your private expense category" value={expenseCategoryId}
@@ -212,31 +286,28 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
             {needsCategory && (personalCategories.data ?? []).length === 0 && <p className="text-sm text-muted">Create an expense category in <Link className="font-semibold text-brand" to="/categories">Categories</Link> before linking.</p>}
           </>}
         </>}
-      </section>}
+        </div>
+      </details>}
     </Card>
-    <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-      <PreviewPanel query={preview} settled={settledKey} current={currentKey} expectedRevision={group.revision} me={me} />
-      {linked && <section aria-label="Private preview" className="space-y-2 rounded-xl bg-canvas p-4 text-sm">
-        <h2 className="font-semibold">Your private preview</h2>
-        {!privateDraft ? <p className="text-muted">Choose your private accounts and category for an exact server preview.</p>
-          : privatePreview.isPending || privatePreview.isFetching ? <p role="status">Calculating private effects…</p>
-            : privatePreview.isError ? <p role="alert" className="text-negative">{groupErrorMessage(privatePreview.error)}. No expense has been posted.</p>
-              : privatePreview.data && <>
-                <Row label="Your personal expense">{amountOf(privatePreview.data.expenseAmount)}</Row>
-                <Row label="Your money account movement">{amountOf(privatePreview.data.moneyChange)}</Row>
-                {privatePreview.data.privateEffects.filter((effect) => effect.accountId !== moneyAccountId).map((effect) =>
-                  <Row key={effect.accountId} label={(person.data ?? []).find((account) => account.id === effect.accountId)?.name ?? `Private account #${effect.accountId}`}>
-                    {amountOf(effect.change)}
-                  </Row>)}
-                <p className="text-xs text-muted">This links only your own private ledger to the new group expense. Posting checks the latest balances and membership again.</p>
-              </>}
-      </section>}
+    <div className="hidden space-y-4 lg:sticky lg:top-6 lg:block lg:self-start">
+      {review}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" className="flex-1" disabled={blocked || !previewReady || !privateReady}>{operation.busy ? 'Posting…' : kind === 'BUSINESS' ? 'Post work expense' : 'Post expense'}</Button>
+        <Button type="submit" className="flex-1" disabled={postDisabled}>{postLabel}</Button>
         <Link to={`/groups/${group.id}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">Cancel</Link>
       </div>
-      {blocked && !operation.busy && <p className="text-sm text-muted">Resolve the saved financial operation shown above before posting a new one.</p>}
     </div>
+    <div className="fixed inset-x-0 z-30 border-t border-line bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-panel lg:hidden"
+      style={{ bottom: `${keyboardOffset}px` }}>
+      <Button className="w-full" disabled={operation.busy} onClick={() => void openReview()}>
+        {operation.busy ? 'Posting…' : 'Review expense'}
+      </Button>
+    </div>
+    <Modal open={reviewOpen} onClose={() => setReviewOpen(false)} title="Review expense"
+      footerClassName="sticky bottom-0 z-10 bg-white pb-[max(1rem,env(safe-area-inset-bottom))]"
+      footer={<><Button variant="secondary" onClick={() => setReviewOpen(false)}>Back to form</Button>
+        <Button type="submit" disabled={postDisabled}>{postLabel}</Button></>}>
+      <div className="space-y-4">{review}</div>
+    </Modal>
   </form>
 }
 
@@ -246,6 +317,7 @@ function Unavailable({ group, description }) {
 }
 
 function CreateExpense({ userId, groupId }) {
+  const navigate = useNavigate()
   const group = useQuery(groupQueries.detail(userId, groupId))
   const capabilities = useCapabilities()
   const operation = useTransactionOperation()
@@ -262,14 +334,20 @@ function CreateExpense({ userId, groupId }) {
   let reason = null
   if (data.myMembership.status !== 'ACTIVE') reason = 'Only active members can add expenses. Your past participation is still visible in the group.'
   else if (data.status !== 'ACTIVE') reason = 'This group is archived. Nothing new can be added until the owner restores it.'
+  else if (capabilities.isError) reason = 'Could not verify whether recording expenses is available.'
   else if (!expensePostingEnabled(capabilities.data, data)) reason = 'Recording expenses in this kind of group is not available right now.'
-  const loading = (shared && members.isPending) || (needsSecondPage && secondMembers.isPending) || categories.isPending
+  const active = data.myMembership.status === 'ACTIVE'
+  const loading = active && ((shared && members.isPending) || (needsSecondPage && secondMembers.isPending) || categories.isPending)
   const failed = (shared && members.isError && !members.data) || (needsSecondPage && secondMembers.isError && !secondMembers.data)
     || (categories.isError && !categories.data)
   return <div className="space-y-6">
     {header}
-    <PendingTransaction operation={operation} />
-    {reason ? <Unavailable group={data} description={reason} />
+    <PendingTransaction operation={operation} onRetrySuccess={(ack, item) => {
+      if (item.kind === 'group-expense-create' && item.groupId === String(groupId) && ack.resourceType === 'GROUP_EXPENSE') {
+        navigate(`/groups/${groupId}/expenses/${ack.resourceId}`, { replace: true })
+      }
+    }} />
+    {reason && !active && (shared ? !members.data : !categories.data) ? <Unavailable group={data} description={reason} />
       : loading ? <SkeletonLoader label="Loading members and categories" className="h-64 w-full" />
         : failed ? <Card><EmptyState icon={ReceiptText} title="Unable to load the form" description="Members or categories could not be loaded."
           action={<Button variant="secondary" onClick={() => { void members.refetch(); if (needsSecondPage) void secondMembers.refetch(); void categories.refetch() }}>Retry</Button>} /></Card>
@@ -278,7 +356,8 @@ function CreateExpense({ userId, groupId }) {
             <ExpenseForm userId={userId} group={data} members={shared
               ? [...members.data.items, ...(needsSecondPage ? secondMembers.data.items : [])] : noMembers}
               memberTotal={shared ? members.data.totalElements : 0} operation={operation}
-              personalEnabled={capabilities.data?.groupPersonalProjection === true} />
+              personalEnabled={!capabilities.isError && capabilities.data?.groupPersonalProjection === true}
+              postingReason={reason} retryCapabilities={() => void capabilities.refetch()} />
           </>}
   </div>
 }

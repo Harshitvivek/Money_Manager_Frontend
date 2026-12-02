@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
 import Input from '../../components/common/Input.jsx'
@@ -52,7 +52,7 @@ function NoOtherRepresentative({ userId, group }) {
   </p>
 }
 
-function ProposalForm({ userId, group, basis, latest, onReview, operation, onRefresh }) {
+function ProposalForm({ userId, group, basis, latest, onReview, operation, onRefresh, returnTo, groupReturn }) {
   const navigate = useNavigate()
   const me = group.myMembership
   const { control, register, handleSubmit, setError, setValue, formState: { errors, isDirty } } = useForm({
@@ -80,7 +80,7 @@ function ProposalForm({ userId, group, basis, latest, onReview, operation, onRef
       const ack = await operation.run({
         kind: 'group-settlement-propose', groupId: String(group.id), positionKind: basis.positionKind, payload: proposalPayload(parsed.data, basis),
       })
-      navigate(`/groups/${group.id}/settlements/${ack.resourceId}`, { replace: true })
+      navigate(`/groups/${group.id}/settlements/${ack.resourceId}`, { replace: true, state: { groupReturn } })
     } catch (failure) {
       for (const [field, text] of mapSettlementFieldErrors(failure.errors)) setError(field, { message: text })
       setMessage(settlementErrorMessage(failure))
@@ -130,13 +130,13 @@ function ProposalForm({ userId, group, basis, latest, onReview, operation, onRef
     {message && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">{message}</p>}
     <p className="text-sm text-muted">Submitting asks the other side to confirm. Until then nothing is marked as paid and no balance changes.</p>
     <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-      <Link to={`/groups/${group.id}/settlements`} className="inline-flex min-h-11 items-center justify-center rounded-xl px-4 font-semibold text-muted hover:text-ink">Cancel</Link>
+      <Link to={returnTo} className="inline-flex min-h-11 items-center justify-center rounded-xl px-4 font-semibold text-muted hover:text-ink">Cancel</Link>
       <Button type="submit" disabled={blocked || changed}>{operation.busy ? 'Sending…' : 'Ask for confirmation'}</Button>
     </div>
   </form>
 }
 
-function Propose({ userId, groupId, positionId, memberId }) {
+function Propose({ userId, groupId, positionId, memberId, groupReturn }) {
   const group = useQuery(groupQueries.detail(userId, groupId))
   const capabilities = useCapabilities()
   const position = useQuery(groupSettlementQueries.position(userId, groupId, memberId, positionId))
@@ -148,7 +148,8 @@ function Propose({ userId, groupId, positionId, memberId }) {
   if (basis === null && latest) setBasis(latest)
 
   const business = group.data?.type === 'BUSINESS_EXPENSES'
-  const header = <PageHeader eyebrow={group.data ? <Link to={`/groups/${groupId}/settlements`} className="hover:text-ink">{group.data.name}</Link> : 'Groups'}
+  const returnTo = groupReturn ? `/groups/${groupId}${groupReturn}` : `/groups/${groupId}/settlements`
+  const header = <PageHeader eyebrow={group.data ? <Link to={returnTo} className="hover:text-ink">{group.data.name}</Link> : 'Groups'}
     title={business ? 'Record a reimbursement' : 'Record a payment'} />
   if (group.isPending || capabilities.isPending || position.isPending) return <div className="space-y-6">{header}<SkeletonLoader label="Loading balance" className="h-48 w-full" /></div>
   if (group.isError && !group.data) return <div className="space-y-6">{header}<NotFound description={groupErrorMessage(group.error)} /></div>
@@ -166,12 +167,13 @@ function Propose({ userId, groupId, positionId, memberId }) {
     <OutsidePaymentNotice business={business} />
     {business && <BusinessRoles group={group.data} />}
     <ProposalForm userId={userId} group={group.data} basis={active} latest={latest} onReview={setBasis} operation={operation}
-      onRefresh={() => void position.refetch()} />
+      onRefresh={() => void position.refetch()} returnTo={returnTo} groupReturn={groupReturn} />
   </div>
 }
 
 function GroupSettlementProposePage() {
   const { groupId } = useParams()
+  const location = useLocation()
   const [search] = useSearchParams()
   const userId = useAuthStore((state) => state.user?.id)
   const id = parseGroupId(groupId)
@@ -180,7 +182,9 @@ function GroupSettlementProposePage() {
   if (id === null || parseGroupId(positionId) === null || parseGroupId(memberId) === null) {
     return <div className="space-y-6"><PageHeader title="Record a payment" /><NotFound description="Choose a balance from the settle-up page first." /></div>
   }
-  return <Propose key={`${id}:${positionId}:${memberId}`} userId={userId} groupId={id} positionId={positionId} memberId={memberId} />
+  const groupReturn = location.state?.groupReturn === '?tab=balances' ? '?tab=balances' : ''
+  return <Propose key={`${id}:${positionId}:${memberId}`} userId={userId} groupId={id} positionId={positionId} memberId={memberId}
+    groupReturn={groupReturn} />
 }
 
 export default GroupSettlementProposePage

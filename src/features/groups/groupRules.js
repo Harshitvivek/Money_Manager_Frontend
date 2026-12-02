@@ -24,9 +24,9 @@ export const groupQueries = {
     queryKey: [...groupKeys.group(userId, groupId), 'detail'], queryFn: ({ signal }) => getGroup(groupId, { signal }),
     retry: (count, error) => !(error?.status >= 400 && error?.status < 500) && count < 2,
   }),
-  members: (userId, groupId, status, page) => ({
-    queryKey: sub(userId, groupId, 'members', status, page),
-    queryFn: ({ signal }) => listMembers(groupId, { status, page, size: pageSize, signal }),
+  members: (userId, groupId, status, page, search = '') => ({
+    queryKey: sub(userId, groupId, 'members', status, page, search),
+    queryFn: ({ signal }) => listMembers(groupId, { status, search, page, size: pageSize, signal }),
   }),
   invitations: (userId, groupId, page) => ({
     queryKey: sub(userId, groupId, 'invitations', page),

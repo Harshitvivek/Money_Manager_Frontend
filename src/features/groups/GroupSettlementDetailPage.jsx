@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog.jsx'
@@ -270,12 +270,14 @@ function SettlementView({ group, settlement, enabled, projectionEnabled, operati
 }
 
 function Detail({ userId, groupId, settlementId }) {
+  const location = useLocation()
   const group = useQuery(groupQueries.detail(userId, groupId))
   const settlement = useQuery(groupSettlementQueries.detail(userId, groupId, settlementId))
   const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const business = group.data?.type === 'BUSINESS_EXPENSES'
-  const header = <PageHeader eyebrow={group.data ? <Link to={`/groups/${groupId}/settlements`} className="hover:text-ink">{group.data.name}</Link> : 'Groups'}
+  const groupReturn = ['?tab=activity', '?tab=balances'].includes(location.state?.groupReturn) ? location.state.groupReturn : ''
+  const header = <PageHeader eyebrow={group.data ? <Link to={groupReturn ? `/groups/${groupId}${groupReturn}` : `/groups/${groupId}/settlements`} className="hover:text-ink">{group.data.name}</Link> : 'Groups'}
     title={business ? 'Reimbursement record' : 'Payment record'} />
   if (group.isPending || settlement.isPending) return <div className="space-y-6">{header}<SkeletonLoader label="Loading payment" className="h-48 w-full" /></div>
   if ((group.isError && !group.data) || (settlement.isError && !settlement.data)) {
@@ -283,6 +285,7 @@ function Detail({ userId, groupId, settlementId }) {
   }
   return <div className="space-y-6">
     {header}
+    {groupReturn && <Link to={`/groups/${groupId}${groupReturn}`} className="inline-flex min-h-11 items-center font-semibold text-brand hover:text-brand-dark">Back to {groupReturn === '?tab=activity' ? 'activity' : 'balances'}</Link>}
     <PendingTransaction operation={operation} />
     <OutsidePaymentNotice business={business} />
     <SettlementView group={group.data} settlement={settlement.data} enabled={settlementsEnabled(capabilities.data)}

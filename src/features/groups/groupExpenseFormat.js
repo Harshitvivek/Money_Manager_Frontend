@@ -33,6 +33,14 @@ export function owesPhrase(debtor, creditor, me) {
   return `${debtorMe ? 'You owe' : `${partyLabel(debtor)} owes`} ${creditorMe ? 'you' : partyLabel(creditor)}`
 }
 
+export function balancePhrase(position, me) {
+  if (!position.debtor || !position.creditor) return 'Settled up'
+  const name = (party) => party.kind === 'BUSINESS' ? 'Business' : isMe(party.membershipId, me) ? 'You' : memberLabel(party)
+  const debtor = name(position.debtor)
+  const creditor = name(position.creditor)
+  return `${debtor} ${debtor === 'You' ? 'owe' : 'owes'} ${creditor === 'You' ? 'you' : creditor}`
+}
+
 const partyKey = (party) => (party ? `${party.kind}:${party.membershipId ?? party.businessEntityId}` : null)
 
 /** True when a previewed change leaves me owing money back on a position where I was not already the debtor. */

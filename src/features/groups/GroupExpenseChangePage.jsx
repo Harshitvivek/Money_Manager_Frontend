@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ReceiptText } from 'lucide-react'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
@@ -77,7 +77,9 @@ function PreviewSection({ query, ready, stale, children }) {
   return <section aria-label="Server preview" className="space-y-3 rounded-xl bg-canvas p-4 text-sm">
     <h2 className="font-semibold">Preview</h2>
     {content}
-    <p className="text-xs text-muted">Calculated by the server. It reserves nothing; submitting checks everything again. No personal account or report changes.</p>
+    <p className="text-xs text-muted">Calculated by the server. It reserves nothing; submitting checks everything again.
+      This preview shows group effects only. If you linked this expense, saving can also update your private ledger using your existing choices;
+      the exact private adjustment is not previewed here. Other members must review their own private changes.</p>
   </section>
 }
 
@@ -86,7 +88,7 @@ function ReasonField({ value, onChange, error }) {
     onChange={(event) => onChange(event.target.value)} error={error} className="min-h-20" />
 }
 
-function CorrectionForm({ userId, group, expense, members, operation, onFailure }) {
+function CorrectionForm({ userId, group, expense, members, operation, onFailure, groupReturn }) {
   const navigate = useNavigate()
   const me = group.myMembership
   const business = expense.expenseKind === 'BUSINESS'
@@ -122,7 +124,7 @@ function CorrectionForm({ userId, group, expense, members, operation, onFailure 
         kind: 'group-expense-correct', groupId: String(group.id), expenseId: String(expense.id), expenseKind: expense.expenseKind,
         payload: correctionPayload(formValues, { ...revisions, reason: parsedReason.data }),
       })
-      navigate(`/groups/${group.id}/expenses/${expense.id}`, { replace: true })
+      navigate(`/groups/${group.id}/expenses/${expense.id}`, { replace: true, state: { groupReturn } })
     } catch (failure) {
       for (const [field, text] of mapExpenseFieldErrors(failure.errors)) {
         if (field === 'reason') setReasonError(text)
@@ -157,14 +159,14 @@ function CorrectionForm({ userId, group, expense, members, operation, onFailure 
       </PreviewSection>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" className="flex-1" disabled={blocked || !ready}>{operation.busy ? 'Saving…' : 'Save correction'}</Button>
-        <Link to={`/groups/${group.id}/expenses/${expense.id}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">Cancel</Link>
+        <Link to={`/groups/${group.id}/expenses/${expense.id}`} state={{ groupReturn }} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">Cancel</Link>
       </div>
       {blocked && !operation.busy && <p className="text-sm text-muted">Resolve the saved financial operation shown above first.</p>}
     </div>
   </form>
 }
 
-function ReversalForm({ userId, group, expense, operation, onFailure }) {
+function ReversalForm({ userId, group, expense, operation, onFailure, groupReturn }) {
   const navigate = useNavigate()
   const me = group.myMembership
   const revisions = { groupRevision: group.revision, expenseRevision: expense.revision }
@@ -188,7 +190,7 @@ function ReversalForm({ userId, group, expense, operation, onFailure }) {
         kind: 'group-expense-reverse', groupId: String(group.id), expenseId: String(expense.id), expenseKind: expense.expenseKind,
         payload: reversalPayload({ ...revisions, reason: parsedReason.data }),
       })
-      navigate(`/groups/${group.id}/expenses/${expense.id}`, { replace: true })
+      navigate(`/groups/${group.id}/expenses/${expense.id}`, { replace: true, state: { groupReturn } })
     } catch (failure) {
       if (typeof failure.errors?.reason === 'string') setReasonError(failure.errors.reason)
       onFailure(failure)
@@ -211,7 +213,7 @@ function ReversalForm({ userId, group, expense, operation, onFailure }) {
       </PreviewSection>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" variant="danger" className="flex-1" disabled={blocked || !ready}>{operation.busy ? 'Reversing…' : 'Reverse expense'}</Button>
-        <Link to={`/groups/${group.id}/expenses/${expense.id}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">Cancel</Link>
+        <Link to={`/groups/${group.id}/expenses/${expense.id}`} state={{ groupReturn }} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">Cancel</Link>
       </div>
       {blocked && !operation.busy && <p className="text-sm text-muted">Resolve the saved financial operation shown above first.</p>}
     </div>
@@ -234,12 +236,14 @@ function denial(group, expense, capabilities) {
 }
 
 function ChangeExpense({ userId, groupId, expenseId, mode }) {
+  const location = useLocation()
   const group = useQuery(groupQueries.detail(userId, groupId))
   const expense = useQuery(groupExpenseQueries.detail(userId, groupId, expenseId))
   const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const [message, setMessage] = useState(null)
   const correcting = mode === 'correct'
+  const groupReturn = ['?tab=activity', '?tab=balances', '?tab=expenses'].includes(location.state?.groupReturn) ? location.state.groupReturn : ''
   const shared = expense.data?.expenseKind === 'SHARED'
   const allowed = Boolean(group.data && expense.data && canChangeExpense(capabilities.data, group.data, expense.data))
   const members = useQuery({ ...groupExpenseQueries.activeMembers(userId, groupId), enabled: correcting && shared && allowed })
@@ -272,8 +276,8 @@ function ChangeExpense({ userId, groupId, expenseId, mode }) {
           action={<Button variant="secondary" onClick={() => { void members.refetch(); void categories.refetch() }}>Retry</Button>} /></Card>
           : correcting
             ? <CorrectionForm key={formKey} userId={userId} group={group.data} expense={expense.data} members={shared ? allMembers : noMembers}
-              operation={operation} onFailure={onFailure} />
-            : <ReversalForm key={formKey} userId={userId} group={group.data} expense={expense.data} operation={operation} onFailure={onFailure} />}
+              operation={operation} onFailure={onFailure} groupReturn={groupReturn} />
+            : <ReversalForm key={formKey} userId={userId} group={group.data} expense={expense.data} operation={operation} onFailure={onFailure} groupReturn={groupReturn} />}
   </div>
 }
 

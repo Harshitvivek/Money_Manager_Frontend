@@ -75,6 +75,11 @@ export async function listGroupProjections({ params, signal } = {}) {
   return financialData(response, groupProjectionPageSchema)
 }
 
+export async function getExpenseProjection(expenseId, { signal } = {}) {
+  const response = await apiClient.get(`/users/me/group-projections/expenses/${requireId(expenseId)}`, { ...config, signal })
+  return financialData(response, groupProjectionItemSchema.nullable())
+}
+
 export async function getProjectionSettlementSource(receiptId, { signal } = {}) {
   const response = await apiClient.get(`/users/me/group-projections/settlements/${requireId(receiptId)}/source`,
     { ...config, signal })

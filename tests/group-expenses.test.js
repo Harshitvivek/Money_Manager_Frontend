@@ -5,13 +5,14 @@ import { apiClient } from '../src/api/client.js'
 import { capabilitiesSchema } from '../src/api/financialSchemas.js'
 import {
   expenseChangePreviewSchema, expensePreviewSchema, expenseRevisionPageSchema, groupExpenseBody, groupExpenseChangeBody, groupExpensePageSchema,
-  listGroupExpenseRevisions, listGroupExpenses, previewGroupExpense, previewGroupExpenseChange,
+  getMyGroupBalance, listFinancialActivity, listGroupExpenseRevisions, listGroupExpenses, previewGroupExpense, previewGroupExpenseChange,
 } from '../src/api/groupExpense.api.js'
 import {
   correctionMembers, correctionPayload, emptyExpenseForm, expenseFormSchema, expensePayload, formFromExpense, mapExpenseFieldErrors,
   mergeParticipants, previewPayload, reasonSchema, reversalPayload, splitProgress,
 } from '../src/features/groups/groupExpenseForm.js'
 import { netDirection, owesBack, owesPhrase, partyLabel } from '../src/features/groups/groupExpenseFormat.js'
+import { rememberExpenseFocus, restoreExpenseFocus } from '../src/features/groups/groupExpenseNavigation.js'
 import { canChangeExpense, expenseKindOf, expensePostingEnabled, groupExpenseQueries } from '../src/features/groups/groupExpenseQueries.js'
 import { privateOptionPage } from '../src/features/groups/groupPrivateOptions.js'
 import { groupErrorMessage } from '../src/features/groups/groupRules.js'
@@ -46,6 +47,60 @@ const businessPreviewJson = `{"groupId":2,"groupRevision":0,"currency":"INR","am
   + `"groupCategory":null,"splitMethod":null,"payer":${ref(21, 'ravi')},"payerShare":null,"allocations":[],"rounding":null,"obligations":[],`
   + `"expenseKind":"BUSINESS","businessClaim":{"business":${businessParty},"claimantMembershipId":21,"claimant":${ref(21, 'ravi')},"amount":1000.00}}`
 const ackJson = '{"operationId":7,"resourceType":"GROUP_EXPENSE","resourceId":70,"revision":0,"receiptId":null}'
+
+test('returning to the originating list restores focus to the exact expense without scrolling', () => {
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const values = new Map()
+  let selected
+  let options
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    setItem: (key, value) => values.set(key, value), getItem: (key) => values.get(key) ?? null,
+    removeItem: (key) => values.delete(key),
+  } })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    querySelector: (selector) => { selected = selector; return { focus: (value) => { options = value } } },
+  } })
+  try {
+    rememberExpenseFocus('1', '3', 'expenses', '9007199254740993')
+    restoreExpenseFocus('2', '3', 'expenses')
+    assert.equal(selected, undefined)
+    restoreExpenseFocus('1', '3', 'expenses')
+    assert.equal(selected, 'a[href="/groups/3/expenses/9007199254740993"]')
+    assert.deepEqual(options, { preventScroll: true })
+    selected = undefined
+    rememberExpenseFocus('1', '3', 'expenses', '9223372036854775808')
+    restoreExpenseFocus('1', '3', 'expenses')
+    assert.equal(selected, undefined)
+  } finally {
+    if (oldStorage) Object.defineProperty(globalThis, 'sessionStorage', oldStorage); else delete globalThis.sessionStorage
+    if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument); else delete globalThis.document
+  }
+})
+
+test('workspace activity and balance keep exact identifiers and cursor values', async () => {
+  const old = apiClient.defaults.adapter
+  const requests = []
+  apiClient.defaults.adapter = async (config) => {
+    requests.push(config)
+    const data = config.url.endsWith('/balances/mine')
+      ? '{"netOutstanding":-700.00}'
+      : '{"items":[{"id":9007199254740993,"source":1,"resourceId":9223372036854775807,"kind":"CORRECTED",'
+        + '"expenseKind":"SHARED","status":"POSTED","description":"Dinner","username":"asha","displayName":null,'
+        + '"amount":null,"myShare":600.00,"createdAt":"2026-03-01T10:00:00Z"}],'
+        + '"next":{"time":"2026-03-01T10:00:00Z","source":1,"id":9007199254740993}}'
+    return { status: 200, config, headers: {}, data: `{"success":true,"data":${data}}` }
+  }
+  try {
+    const first = await listFinancialActivity('9007199254740992')
+    assert.equal(first.items[0].resourceId, '9223372036854775807')
+    assert.equal(first.items[0].myShare, '600.00')
+    await listFinancialActivity('9007199254740992', { cursor: first.next })
+    assert.deepEqual(requests[1].params, { beforeTime: '2026-03-01T10:00:00Z', beforeSource: 1,
+      beforeId: '9007199254740993', size: 20 })
+    assert.equal((await getMyGroupBalance('9007199254740992')).netOutstanding, '-700.00')
+  } finally { apiClient.defaults.adapter = old }
+})
 
 test('option searches request one scoped page and reports explicitly include former members', async () => {
   const old = apiClient.defaults.adapter
@@ -151,6 +206,12 @@ test('split progress uses exact decimal arithmetic and stale members are dropped
   assert.deepEqual(splitProgress(shared({ method: 'PERCENT', ...withShares('percentage', ['33.3333', '33.3333', '33.3333']) })),
     { allocated: '99.9999', remaining: '0.0001', target: '100.0000' })
   assert.equal(splitProgress(shared()), null)
+  assert.deepEqual(splitProgress(shared({ amount: '1800', method: 'EXACT', ...withShares('amount', ['450', '', null]) })),
+    { allocated: '450.00', remaining: '1350.00', target: '1800.00' })
+  assert.deepEqual(splitProgress(shared({ method: 'PERCENT', ...withShares('percentage', ['25', '', null]) })),
+    { allocated: '25.0000', remaining: '75.0000', target: '100.0000' })
+  assert.ok(issuesOf(shared({ method: 'EXACT', ...withShares('amount', ['100', '', null]) }))
+    .some(([path]) => path === 'participants.1.amount'))
 
   const current = shared({ method: 'EXACT', ...withShares('amount', ['60', '40', null]) }).participants
   const { participants, dropped } = mergeParticipants(current, [members[0], members[2], { id: 14, username: 'new' }])

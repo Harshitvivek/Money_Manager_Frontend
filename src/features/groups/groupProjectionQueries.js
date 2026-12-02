@@ -1,4 +1,4 @@
-import { listGroupProjections, previewGroupExpenseProjection, previewGroupSettlementProjection,
+import { getExpenseProjection, listGroupProjections, previewGroupExpenseProjection, previewGroupSettlementProjection,
   previewGroupDraftProjection, previewGroupCompensationProjection } from '../../api/groupProjection.api.js'
 
 export const groupProjectionKeys = {
@@ -10,6 +10,10 @@ export const groupProjectionKeys = {
 }
 
 export const groupProjectionQueries = {
+  expense: (userId, expenseId) => ({
+    queryKey: [...groupProjectionKeys.all(userId), 'expense', String(expenseId)],
+    queryFn: ({ signal }) => getExpenseProjection(expenseId, { signal }),
+  }),
   list: (userId, params) => ({
     queryKey: groupProjectionKeys.list(userId, params),
     queryFn: ({ signal }) => listGroupProjections({ params: { ...params, includeSourceLabels: true }, signal }),

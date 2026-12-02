@@ -8,7 +8,7 @@ const percentPattern = /^(?:0|[1-9]\d{0,2})(?:\.\d{1,4})?$/
 const amountMessage = 'Enter an amount with at most 17 integer and 2 decimal digits.'
 const HUNDRED = 1_000_000n
 
-export const splitMethodLabels = { EQUAL: 'Equally', EXACT: 'Exact amounts', PERCENT: 'Percentages' }
+export const splitMethodLabels = { EQUAL: 'Equal', EXACT: 'Exact amount', PERCENT: 'Percentage' }
 
 /** Percentage text to exact ten-thousandths (100.0000 → 1000000n); null when it is not a 0–100 value with ≤ 4 decimals. */
 export function percentUnits(value) {
@@ -55,16 +55,17 @@ export function mergeParticipants(current, members) {
 
 export const selectedParticipants = (values) => (values.participants ?? []).filter((item) => item.selected)
 
-/** Exact running totals for EXACT and PERCENT entry. Returns null while any selected entry is blank or invalid. */
+/** Blank shares are unallocated; malformed entries cannot be totaled. */
 export function splitProgress(values) {
   const selected = selectedParticipants(values)
   if (values.method === 'EXACT') {
-    if (!amountPattern.test(values.amount ?? '') || selected.some((item) => !amountPattern.test(item.amount ?? ''))) return null
-    const allocated = sumCurrency(selected.map((item) => item.amount))
+    const amounts = selected.map((item) => item.amount.trim() || '0')
+    if (!amountPattern.test(values.amount ?? '') || amounts.some((amount) => !amountPattern.test(amount))) return null
+    const allocated = sumCurrency(amounts)
     return { allocated, remaining: subtractCurrency(values.amount, allocated), target: sumCurrency([values.amount]) }
   }
   if (values.method === 'PERCENT') {
-    const units = selected.map((item) => percentUnits(item.percentage))
+    const units = selected.map((item) => percentUnits(item.percentage.trim() || '0'))
     if (units.some((value) => value === null)) return null
     const allocated = units.reduce((total, value) => total + value, 0n)
     return { allocated: formatPercentUnits(allocated), remaining: formatPercentUnits(HUNDRED - allocated), target: '100.0000' }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { HandCoins, Inbox, Scale } from 'lucide-react'
@@ -51,11 +51,11 @@ export function BusinessRoles({ group }) {
   </div>
 }
 
-export function SettlementLine({ group, item }) {
+export function SettlementLine({ group, item, onOpen, groupReturn }) {
   const me = group.myMembership
   const options = responseOptions(item, item.positionKind, me)
   return <li>
-    <Link to={`/groups/${group.id}/settlements/${item.id}`}
+    <Link to={`/groups/${group.id}/settlements/${item.id}`} onClick={onOpen} state={groupReturn ? { groupReturn } : undefined}
       className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 py-4 hover:bg-canvas sm:px-6">
       <div className="min-w-0 flex-1">
         <p className="break-words font-medium text-ink">{paymentPhrase(item, me)}</p>
@@ -72,16 +72,28 @@ export function SettlementLine({ group, item }) {
 }
 
 /** Group-page summary: the counterpart's queue and a way into the settlement screens. Nothing here is shown as paid. */
-export function SettlementsPanel({ userId, group, enabled }) {
+export function SettlementsPanel({ userId, group, enabled, active = true }) {
   const me = group.myMembership
   const business = group.type === 'BUSINESS_EXPENSES'
   const query = useQuery(groupSettlementQueries.list(userId, group.id, { state: 'PENDING', page: 0 }))
+  const restored = useRef(false)
+  const key = `group-balances-position:${userId}:${group.id}`
+  useEffect(() => {
+    if (!active || restored.current || !query.data) return
+    restored.current = true
+    const saved = sessionStorage.getItem(key)
+    if (saved !== null) {
+      sessionStorage.removeItem(key)
+      const position = Number(saved)
+      if (Number.isFinite(position) && position >= 0) requestAnimationFrame(() => window.scrollTo(0, position))
+    }
+  }, [active, key, query.data])
+  const remember = () => sessionStorage.setItem(key, String(window.scrollY))
   return <Card>
     <SectionHeader title={business ? 'Reimbursements' : 'Settle up'}
       description={business
         ? 'Record that the business reimbursed an employee (or an employee repaid the business) outside the app.'
-        : 'Record a repayment made outside the app. The other member confirms it before balances change.'}
-      action={<Link to={`/groups/${group.id}/settlements`} className={linkClass}>{business ? 'Open reimbursements' : 'Open settle up'}</Link>} />
+        : 'Record a repayment made outside the app. The other member confirms it before balances change.'} />
     {!enabled && <p className="border-b border-line px-5 py-3 text-sm text-muted sm:px-6">Recording payments is not available right now. Existing records stay visible.</p>}
     <DashboardResult query={query} label="pending payments">{(data) => {
       const mine = data.items.filter((item) => responseOptions(item, item.positionKind, me).canRespond)
@@ -91,7 +103,7 @@ export function SettlementsPanel({ userId, group, enabled }) {
           ? `${mine.length} payment${mine.length === 1 ? ' is' : 's are'} waiting for you to confirm or reject.`
           : `${data.totalElements} payment${data.totalElements === 1 ? ' is' : 's are'} awaiting the other side's confirmation.`}</p>
         <ul className="divide-y divide-line">{(mine.length > 0 ? mine : data.items).slice(0, 3)
-          .map((item) => <SettlementLine key={item.id} group={group} item={item} />)}</ul>
+          .map((item) => <SettlementLine key={item.id} group={group} item={item} onOpen={remember} groupReturn="?tab=balances" />)}</ul>
       </>
     }}</DashboardResult>
   </Card>

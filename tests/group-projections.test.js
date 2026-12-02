@@ -4,7 +4,7 @@ import axios from 'axios'
 import { apiClient } from '../src/api/client.js'
 import {
   groupProjectionBody, listGroupProjections, previewGroupExpenseProjection, previewGroupSettlementProjection,
-  previewGroupDraftProjection, previewGroupCompensationProjection, writeGroupProjection, getProjectionSettlementSource,
+  previewGroupDraftProjection, previewGroupCompensationProjection, writeGroupProjection, getProjectionSettlementSource, getExpenseProjection,
 } from '../src/api/groupProjection.api.js'
 import { capabilitiesSchema } from '../src/api/financialSchemas.js'
 import { executeTransaction, readPendingOperation } from '../src/features/transactions/pendingOperation.js'
@@ -56,6 +56,25 @@ test('backlog requests opt into labels while accepting older backend responses',
 })
 
 const ok = (config, data) => ({ status: 200, config, headers: {}, data: `{"success":true,"data":${data}}` })
+
+test('expense reconciliation lookup is direct, owner-scoped and lossless', async () => {
+  const old = apiClient.defaults.adapter
+  const calls = []
+  apiClient.defaults.adapter = async (config) => {
+    calls.push(config.url)
+    return ok(config, '{"sourceKind":"EXPENSE","sourceId":9007199254740993,"groupId":3,"acceptedSourceRevision":1,"latestSourceRevision":2,"projectionRevision":1,"state":"REVIEW_REQUIRED","transactionIds":[9223372036854775807],"pendingItems":[]}')
+  }
+  try {
+    const item = await getExpenseProjection('9007199254740993')
+    assert.equal(item.transactionIds[0], '9223372036854775807')
+    assert.equal(item.state, 'REVIEW_REQUIRED')
+    assert.deepEqual(calls, ['/users/me/group-projections/expenses/9007199254740993'])
+    apiClient.defaults.adapter = async (config) => ok(config, 'null')
+    assert.equal(await getExpenseProjection('9'), null)
+    apiClient.defaults.adapter = async (config) => ok(config, '{"sourceKind":"EXPENSE","privateAccountId":7}')
+    await assert.rejects(getExpenseProjection('9'), /unexpected|response/i)
+  } finally { apiClient.defaults.adapter = old }
+})
 
 test('projection bodies preserve exact IDs and revisions and omit unselected private fields', () => {
   assert.equal(groupProjectionBody({
