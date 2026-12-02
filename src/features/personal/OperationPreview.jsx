@@ -5,7 +5,7 @@ import { absoluteCurrency, isZeroCurrency } from '../../utils/currency.js'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import { AccountName, CategoryName } from './PersonalEffects.jsx'
 import { personEffect, signedTone } from './personalFormat.js'
-import { capabilitiesOptions, operationPreviewOptions } from './personalQueries.js'
+import { useCapabilities, operationPreviewOptions } from './personalQueries.js'
 
 function useDebounced(value, delay) {
   const [current, setCurrent] = useState(value)
@@ -57,7 +57,7 @@ function OperationPreview({ request, delay = 400 }) {
   const key = request ? JSON.stringify(request) : null
   const settledKey = useDebounced(key, delay)
   const settled = useMemo(() => (settledKey ? JSON.parse(settledKey) : null), [settledKey])
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const available = capabilities.data?.personalOperationPreview === true
   const query = useQuery({ ...operationPreviewOptions(settled), enabled: available && Boolean(settled), placeholderData: keepPreviousData })
 

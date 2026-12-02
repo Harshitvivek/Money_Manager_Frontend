@@ -11,7 +11,7 @@ import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
 import { isZeroCurrency } from '../../utils/currency.js'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import { Row } from './GroupExpenseFields.jsx'
@@ -26,7 +26,6 @@ import {
   settlementErrorMessage, settlementsEnabled, staleCodes,
 } from './groupSettlementRules.js'
 
-const idPattern = /^[1-9]\d{0,17}$/
 const amount = (value) => <DashboardAmount amount={value} tone="neutral" />
 
 /** Who will be asked to confirm the proposal being entered. */
@@ -139,7 +138,7 @@ function ProposalForm({ userId, group, basis, latest, onReview, operation, onRef
 
 function Propose({ userId, groupId, positionId, memberId }) {
   const group = useQuery(groupQueries.detail(userId, groupId))
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const position = useQuery(groupSettlementQueries.position(userId, groupId, memberId, positionId))
   const operation = useTransactionOperation()
   const [basis, setBasis] = useState(null)
@@ -178,7 +177,7 @@ function GroupSettlementProposePage() {
   const id = parseGroupId(groupId)
   const positionId = search.get('position') ?? ''
   const memberId = search.get('member') ?? ''
-  if (id === null || !idPattern.test(positionId) || !idPattern.test(memberId)) {
+  if (id === null || parseGroupId(positionId) === null || parseGroupId(memberId) === null) {
     return <div className="space-y-6"><PageHeader title="Record a payment" /><NotFound description="Choose a balance from the settle-up page first." /></div>
   }
   return <Propose key={`${id}:${positionId}:${memberId}`} userId={userId} groupId={id} positionId={positionId} memberId={memberId} />

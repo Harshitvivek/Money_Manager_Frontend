@@ -12,7 +12,7 @@ import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
 import DebtPaymentForm from './DebtPaymentForm.jsx'
 import { personEffect, signedTone } from './personalFormat.js'
-import { capabilitiesOptions, personalDebtsOptions } from './personalQueries.js'
+import { useCapabilities, personalDebtsOptions } from './personalQueries.js'
 
 const statuses = [['OPEN', 'Open'], ['SETTLED', 'Settled']]
 
@@ -21,7 +21,7 @@ function PersonalDebtsSection({ operation }) {
   const [status, setStatus] = useState('OPEN')
   const [page, setPage] = useState(0)
   const [paying, setPaying] = useState(null)
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const params = { originKind: 'DIRECT', status, page, size: 12 }
   const query = useQuery({ ...personalDebtsOptions(params), placeholderData: keepPreviousData })
   const disabled = operation.busy || Boolean((operation.pending && !operation.pending.definitive) || operation.storageError)

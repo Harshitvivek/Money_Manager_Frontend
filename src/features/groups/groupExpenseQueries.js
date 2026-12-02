@@ -7,21 +7,6 @@ import { groupKeys, pageSize } from './groupRules.js'
 
 const sub = (userId, groupId, name, ...rest) => [...groupKeys.group(userId, groupId), name, ...rest]
 const noClientErrorRetry = (count, error) => !(error?.status >= 400 && error?.status < 500) && count < 2
-// Member-heavy groups are read page by page; the participant picker never needs more than this many rows.
-const MAX_MEMBER_PAGES = 10
-
-async function allPages(fetchPage, maxPages) {
-  const items = []
-  let truncated = false
-  for (let page = 0; ; page += 1) {
-    const data = await fetchPage(page)
-    items.push(...data.items)
-    if (page + 1 >= data.totalPages) break
-    if (page + 1 >= maxPages) { truncated = true; break }
-  }
-  return { items, truncated }
-}
-
 /** A group's financial actions follow the capability for its own type; both are off until their backend gates pass. */
 export function expensePostingEnabled(capabilities, group) {
   if (!group) return false
@@ -51,24 +36,27 @@ export const groupExpenseQueries = {
     queryFn: ({ signal }) => listGroupPositions(groupId, { params: { ...params, size: pageSize }, signal }),
     retry: noClientErrorRetry,
   }),
-  categories: (userId, groupId) => ({
-    queryKey: sub(userId, groupId, 'categories', 'ACTIVE', 'all'),
-    queryFn: ({ signal }) => allPages((page) => listGroupCategories(groupId, { page, size: 100, signal }), 5),
+  categories: (userId, groupId, { page = 0, search = '' } = {}) => ({
+    queryKey: sub(userId, groupId, 'categories', 'ACTIVE', page, search),
+    queryFn: ({ signal }) => listGroupCategories(groupId, { search, page, size: 100, signal }),
     retry: noClientErrorRetry,
   }),
-  reportCategories: (userId, groupId) => ({
-    queryKey: sub(userId, groupId, 'categories', 'ALL', 'report-filter'),
-    queryFn: ({ signal }) => allPages((page) => listGroupCategories(groupId, { status: null, page, size: 100, signal }), 5),
+  reportCategories: (userId, groupId, { page = 0, search = '' } = {}) => ({
+    queryKey: sub(userId, groupId, 'categories', 'ALL', page, search),
+    queryFn: ({ signal }) => listGroupCategories(groupId, { status: null, search, page, size: 100, signal }),
     retry: noClientErrorRetry,
   }),
-  activeMembers: (userId, groupId) => ({
-    queryKey: sub(userId, groupId, 'members', 'ACTIVE', 'all'),
-    queryFn: ({ signal }) => allPages((page) => listMembers(groupId, { status: 'ACTIVE', page, size: 100, signal }), MAX_MEMBER_PAGES),
+  activeMembers: (userId, groupId, { page = 0, search = '' } = {}) => ({
+    queryKey: sub(userId, groupId, 'members', 'ACTIVE', page, search),
+    queryFn: async ({ signal }) => {
+      const data = await listMembers(groupId, { status: 'ACTIVE', search, page, size: 100, signal })
+      return { ...data, truncated: data.totalPages > 1 }
+    },
     retry: noClientErrorRetry,
   }),
-  reportMembers: (userId, groupId) => ({
-    queryKey: sub(userId, groupId, 'members', 'ALL', 'report-filter'),
-    queryFn: ({ signal }) => allPages((page) => listMembers(groupId, { page, size: 100, signal }), MAX_MEMBER_PAGES),
+  reportMembers: (userId, groupId, { page = 0, search = '' } = {}) => ({
+    queryKey: sub(userId, groupId, 'members', 'ALL', page, search),
+    queryFn: ({ signal }) => listMembers(groupId, { status: null, search, page, size: 100, signal }),
     retry: noClientErrorRetry,
   }),
   // Kept outside the group subtree so posting does not refetch a preview of the form that was just submitted.

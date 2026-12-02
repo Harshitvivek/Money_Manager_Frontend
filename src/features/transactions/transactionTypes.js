@@ -10,6 +10,18 @@ export const transactionTypes = {
   REPAYMENT_MADE: { label: 'Repayment made', tone: 'negative', icon: Redo2 },
   ON_BEHALF: { label: 'Payment on behalf', tone: 'neutral', icon: ReceiptText },
   DEBT_PAYMENT: { label: 'Debt settlement', tone: 'neutral', icon: Handshake },
+  GROUP_EXPENSE: { label: 'Group expense projection', tone: 'neutral', icon: ReceiptText },
+  GROUP_SETTLEMENT: { label: 'Group settlement projection', tone: 'neutral', icon: Handshake },
+}
+
+export const isOrdinaryTransactionType = (type) => ['EXPENSE', 'INCOME', 'LEND', 'BORROW', 'TRANSFER'].includes(type)
+
+export function groupTransactionSourceHref(row) {
+  const source = row.groupSource
+  if (!source) return null
+  if (row.type === 'GROUP_EXPENSE' && source.kind === 'EXPENSE') return `/groups/${source.groupId}/expenses/${source.sourceId}`
+  if (row.type === 'GROUP_SETTLEMENT' && source.kind === 'SETTLEMENT') return `/groups/${source.groupId}/settlements/${source.settlementId}`
+  return null
 }
 
 /** Personal operations are labelled from their components so they are never presented as cash borrowing/lending. */

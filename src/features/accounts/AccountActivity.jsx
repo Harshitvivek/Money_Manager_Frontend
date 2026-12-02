@@ -10,7 +10,7 @@ import DateDisplay from '../../components/common/DateDisplay.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
 import Input from '../../components/common/Input.jsx'
 import { cx } from '../../components/common/styles.js'
-import { isZeroCurrency } from '../../utils/currency.js'
+import { absoluteCurrency, isZeroCurrency } from '../../utils/currency.js'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
 import { ReportPagination } from '../reports/ReportCommon.jsx'
@@ -53,31 +53,32 @@ function groupByDate(items) {
   return groups
 }
 
-function ActivityRow({ item, group, entryKind }) {
+function ActivityRow({ item, group }) {
   const info = transactionTypeInfo(item.transactionType)
   const tone = movementTone(item.signedMovement)
   const Icon = info.icon
-  const correction = entryKind && entryKind !== 'POST'
+  const correction = item.entryKind && item.entryKind !== 'POST'
+  const person = group === 'PERSON'
   return <li>
     <Link to={`/transactions/${item.transactionId}`} className="group flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-canvas focus-visible:bg-canvas sm:px-3">
-      <span className={cx('grid size-10 shrink-0 place-items-center rounded-full', toneStyles[correction ? 'neutral' : tone])}><Icon size={18} aria-hidden="true" /></span>
+      <span className={cx('grid size-10 shrink-0 place-items-center rounded-full', toneStyles[correction || person ? 'neutral' : tone])}><Icon size={18} aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 break-words text-sm font-semibold text-ink">{item.description || info.label}</p>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           {item.description && <span>{info.label}</span>}
-          {correction && <Badge className="py-0.5">{entryLabels[entryKind] || entryKind}</Badge>}
+          {correction && <Badge className="py-0.5">{entryLabels[item.entryKind] || item.entryKind}{item.revision != null && ` · revision ${item.revision}`}</Badge>}
         </div>
       </div>
       <div className="max-w-[45%] shrink-0 text-right">
-        <p className={cx('break-all text-sm font-semibold', tone === 'positive' && 'text-brand')}>{tone === 'positive' && '+'}<DashboardAmount amount={item.signedMovement} /></p>
-        <p className="mt-1 break-all text-xs text-muted">{runningLabel(group, item.runningBalance)} <DashboardAmount amount={item.runningBalance} tone="neutral" /></p>
+        <p className={cx('break-all text-sm font-semibold', !person && tone === 'positive' && 'text-brand')}>{person && 'Movement '}{tone === 'positive' && '+'}<DashboardAmount amount={item.signedMovement} tone={person ? 'neutral' : undefined} /></p>
+        <p className="mt-1 break-all text-xs text-muted">{runningLabel(group, item.runningBalance)} <DashboardAmount amount={person ? absoluteCurrency(item.runningBalance) : item.runningBalance} tone="neutral" /></p>
       </div>
       <ChevronRight size={16} className="hidden shrink-0 text-muted transition-transform group-hover:translate-x-0.5 sm:block" aria-hidden="true" />
     </Link>
   </li>
 }
 
-function AccountActivity({ accountId, accountGroup, entryKinds }) {
+function AccountActivity({ accountId, accountGroup }) {
   const [period, setPeriod] = useState('month')
   const [custom, setCustom] = useState(() => periodRange('month'))
   const [draft, setDraft] = useState(custom)
@@ -128,7 +129,7 @@ function AccountActivity({ accountId, accountGroup, entryKinds }) {
           action={period !== 'all' && <Button variant="secondary" onClick={() => choose('all')}>Show all time</Button>} />
         : groups.map((day) => <section key={day.date} className="mt-3 first:mt-1">
           <h3 className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted sm:px-3"><DateDisplay value={day.date} locale="en-IN" options={dayFormat} /></h3>
-          <ul className="divide-y divide-line">{day.items.map((item) => <ActivityRow key={item.entryId} item={item} group={accountGroup} entryKind={entryKinds.get(item.entryId)} />)}</ul>
+          <ul className="divide-y divide-line">{day.items.map((item) => <ActivityRow key={item.entryId} item={item} group={accountGroup} />)}</ul>
         </section>)}
       <div className="px-2 sm:px-3"><ReportPagination data={data.transactions} onPageChange={setPage} /></div>
     </div>}</DashboardResult>

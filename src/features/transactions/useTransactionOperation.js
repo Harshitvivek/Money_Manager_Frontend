@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/auth.store.js'
-import { executeTransaction, readPendingOperation } from './pendingOperation.js'
+import { executeTransaction, readPendingOperation, resolvePendingOperation } from './pendingOperation.js'
 import { invalidateOperationEffects } from './transactionQueries.js'
 
 function snapshot(userId) {
@@ -21,6 +21,7 @@ function useTransactionOperation() {
   const { pending, storageError } = saved
   const [busy, setBusy] = useState(false)
   const [retryError, setRetryError] = useState(null)
+  const [recoveryMessage, setRecoveryMessage] = useState(null)
   const [cacheError, setCacheError] = useState(null)
   const running = useRef(false)
   const sync = useCallback(() => setSaved(snapshot(userId)), [userId])
@@ -36,6 +37,7 @@ function useTransactionOperation() {
     running.current = true
     setBusy(true)
     setRetryError(null)
+    setRecoveryMessage(null)
     setCacheError(null)
     let invalidate = false
     let refreshCapabilities = false
@@ -46,6 +48,7 @@ function useTransactionOperation() {
       const result = await executeTransaction(String(userId), input)
       invalidate = true
       projectionSucceeded = target?.kind?.startsWith('group-projection-') === true
+        || (target?.kind === 'group-expense-create' && Boolean(target.payload.myPersonalPosting))
       return result
     } catch (error) {
       invalidate = !error.status || error.status >= 500 || [403, 404, 408, 409, 429].includes(error.status)
@@ -66,7 +69,28 @@ function useTransactionOperation() {
     }
   }
   const retry = () => { void run().catch((error) => setRetryError(error.message)) }
-  return { pending, storageError, busy, retryError, cacheError, run, retry }
+  const resolve = async () => {
+    if (running.current || storageError) return
+    running.current = true
+    setBusy(true)
+    setRetryError(null)
+    setRecoveryMessage(null)
+    try {
+      const outcome = await resolvePendingOperation(String(userId))
+      setRecoveryMessage(outcome === 'NOT_APPLIED'
+        ? 'The operation was not applied and cannot be submitted later. You can start a new operation.'
+        : pending?.ambiguousIdentifiers
+          ? 'A result is recorded for this key. Contact support with the request key; the original identifiers cannot be recovered safely in this browser.'
+          : 'A result is recorded for this key. Retry the original operation to verify its payload and recover the result.')
+    } catch (error) {
+      setRetryError(error.message)
+    } finally {
+      sync()
+      running.current = false
+      setBusy(false)
+    }
+  }
+  return { pending, storageError, busy, retryError, recoveryMessage, cacheError, run, retry, resolve }
 }
 
 export default useTransactionOperation

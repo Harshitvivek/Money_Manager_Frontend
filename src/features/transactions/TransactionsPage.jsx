@@ -19,12 +19,12 @@ import { recentTransactionOptions, transactionListOptions } from './transactionQ
 import useTransactionOperation from './useTransactionOperation.js'
 import { transactionRowInfo } from './transactionTypes.js'
 import PersonalOperationForm from '../personal/PersonalOperationForm.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 
 const empty = { type: '', accountId: '', categoryId: '', fromDate: '', toDate: '', minAmount: '', maxAmount: '', search: '', sortBy: 'transactionDate', sortDirection: 'desc' }
 const label = (type) => type.replaceAll('_', ' ').toLowerCase()
-const typeOptions = [['EXPENSE'], ['INCOME'], ['LEND'], ['BORROW'], ['TRANSFER'], ['REPAYMENT_RECEIVED'], ['REPAYMENT_MADE'], ['ON_BEHALF', 'payment on behalf'], ['DEBT_PAYMENT', 'debt settlement']]
-const rowLabel = (item) => ['ON_BEHALF', 'DEBT_PAYMENT'].includes(item.type) ? transactionRowInfo(item).label.toLowerCase() : label(item.type)
+const typeOptions = [['EXPENSE'], ['INCOME'], ['LEND'], ['BORROW'], ['TRANSFER'], ['REPAYMENT_RECEIVED'], ['REPAYMENT_MADE'], ['ON_BEHALF', 'payment on behalf'], ['DEBT_PAYMENT', 'debt settlement'], ['GROUP_EXPENSE', 'group expense projection'], ['GROUP_SETTLEMENT', 'group settlement projection']]
+const rowLabel = (item) => ['ON_BEHALF', 'DEBT_PAYMENT', 'GROUP_EXPENSE', 'GROUP_SETTLEMENT'].includes(item.type) ? transactionRowInfo(item).label.toLowerCase() : label(item.type)
 
 function TransactionsPage() {
   const [draft, setDraft] = useState(empty)
@@ -34,7 +34,7 @@ function TransactionsPage() {
   const [creating, setCreating] = useState(false)
   const [onBehalf, setOnBehalf] = useState(null)
   const navigate = useNavigate()
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const params = { ...filters, page, size: 12 }
   for (const key of Object.keys(params)) if (params[key] === '') delete params[key]

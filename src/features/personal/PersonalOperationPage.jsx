@@ -17,7 +17,7 @@ import PersonalOperationForm from './PersonalOperationForm.jsx'
 import { AccountName, ComponentList } from './PersonalEffects.jsx'
 import OperationPreview from './OperationPreview.jsx'
 import { operationModeLabels, personEffect, signedTone } from './personalFormat.js'
-import { capabilitiesOptions, operationRevisionsOptions, personalOperationOptions } from './personalQueries.js'
+import { useCapabilities, operationRevisionsOptions, personalOperationOptions } from './personalQueries.js'
 
 const changeLabels = { CREATE: 'Recorded', CORRECTION: 'Corrected', REVERSAL: 'Reversed' }
 
@@ -52,7 +52,7 @@ function RevisionHistory({ id }) {
 function PersonalOperationPage() {
   const { id } = useParams()
   const query = useQuery(personalOperationOptions(id))
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const [editing, setEditing] = useState(false)
   const [reversing, setReversing] = useState(false)

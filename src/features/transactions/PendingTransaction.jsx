@@ -74,8 +74,17 @@ function summary(item) {
 
 function PendingTransaction({ operation }) {
   if (operation.storageError) return <Card role="alert" className="p-5 text-negative">{operation.storageError} No new financial operation can be submitted.</Card>
-  if (!operation.pending) return operation.cacheError ? <Card role="alert" className="p-5 text-negative">{operation.cacheError}</Card> : null
+  if (!operation.pending) return operation.cacheError || operation.recoveryMessage
+    ? <Card role="status" className="p-5">{operation.cacheError || operation.recoveryMessage}</Card> : null
   const item = operation.pending
+  if (item.ambiguousIdentifiers) return <Card role="alert" className="space-y-3 border-negative p-5">
+    <h2 className="font-semibold">Saved operation needs recovery</h2>
+    <p className="text-sm">An older app saved an identifier that may have lost precision. Do not retry or create a replacement. Check the result; if recorded, contact support with the saved request key.</p>
+    <p className="break-all text-sm">Request key: {item.key}</p>
+    {operation.retryError && <p className="text-sm text-negative">{operation.retryError}</p>}
+    {operation.recoveryMessage && <p className="text-sm">{operation.recoveryMessage}</p>}
+    <Button variant="secondary" disabled={operation.busy} onClick={operation.resolve}>Check result and stop if not applied</Button>
+  </Card>
   const line = summary(item)
   const personal = item.kind === 'personal-create' ? item.payload : item.kind === 'personal-correct' ? item.payload.replacement : null
   // A group reversal has no version body; it still shows the group link and the no-personal-account note.
@@ -122,8 +131,13 @@ function PendingTransaction({ operation }) {
       {item.payload.notes && <p className="whitespace-pre-wrap">Notes: {item.payload.notes}</p>}
     </div>}
     {operation.retryError && <p role="alert" className="text-sm text-negative">{operation.retryError}</p>}
+    {operation.recoveryMessage && <p role="status" className="text-sm">{operation.recoveryMessage}</p>}
     {operation.cacheError && <p role="alert" className="text-sm text-negative">{operation.cacheError}</p>}
     <Button disabled={operation.busy} onClick={operation.retry}>{operation.busy ? 'Retrying…' : 'Retry original operation'}</Button>
+    {!item.definitive && <div className="space-y-2">
+      <p className="text-sm text-muted">If you no longer want to retry, check the result and prevent any delayed submission. A recorded result still requires an exact retry.</p>
+      <Button variant="secondary" disabled={operation.busy} onClick={operation.resolve}>Check result and stop if not applied</Button>
+    </div>}
   </Card>
 }
 

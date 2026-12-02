@@ -1,13 +1,16 @@
 import { z } from 'zod'
+import { LosslessNumber, stringify } from 'lossless-json'
 import { apiClient } from './client.js'
 import { ApiError, responseData } from './errors.js'
 import { userCodePattern } from './group.api.js'
 import { inviteCodePattern } from '../features/groups/inviteCode.js'
+import { parseFinancialResponse } from './financialResponse.js'
+import { positiveLongId, positiveLongIdSchema } from '../utils/longId.js'
 
 export { inviteCodePattern }
 
-const id = z.number().int().positive()
-const revision = z.number().int().nonnegative()
+const id = positiveLongIdSchema
+const revision = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative().safe())
 const instant = z.iso.datetime({ offset: true })
 const username = z.string().regex(/^[a-z][a-z0-9_]{2,29}$/)
 const idempotencyKeyPattern = /^[A-Za-z0-9._:-]{1,128}$/
@@ -58,8 +61,8 @@ const lookupSchema = z.strictObject({
 })
 
 const pageOf = (item) => z.strictObject({
-  items: z.array(item), page: z.number().int().nonnegative(), size: z.number().int().positive(),
-  totalElements: z.number().int().nonnegative(), totalPages: z.number().int().nonnegative(),
+  items: z.array(item), page: revision, size: revision.pipe(z.number().positive()),
+  totalElements: revision, totalPages: revision,
 })
 
 const membershipChangeSchema = z.strictObject({ group: groupSchema, membership: membershipSchema })
@@ -86,8 +89,8 @@ function pageParams(page, size) {
 }
 
 function pathId(value) {
-  const text = String(value)
-  if (!/^[1-9][0-9]{0,17}$/.test(text)) throw new ApiError('Invalid identifier.')
+  const text = positiveLongId(value)
+  if (text === null) throw new ApiError('Invalid identifier.')
   return text
 }
 
@@ -96,8 +99,8 @@ function keyHeader(key) {
   return { 'Idempotency-Key': key }
 }
 
-const get = async (schema, url, params, signal) => parse(schema, await apiClient.get(url, { params, signal }))
-const post = async (schema, url, body, config) => parse(schema, await apiClient.post(url, body, config))
+const get = async (schema, url, params, signal) => parse(schema, await apiClient.get(url, { params, signal, transformResponse: [parseFinancialResponse] }))
+const post = async (schema, url, body, config) => parse(schema, await apiClient.post(url, body, { ...config, transformResponse: [parseFinancialResponse] }))
 
 export const listGroups = async ({ page = 0, size = 20, signal } = {}) =>
   get(pageOf(groupSchema), '/groups', pageParams(page, size), signal)
@@ -114,8 +117,9 @@ export const archiveGroup = async (groupId, expectedRevision) =>
 export const restoreGroup = async (groupId, expectedRevision) =>
   post(groupSchema, `/groups/${pathId(groupId)}/restore`, { expectedRevision })
 
-export const listMembers = async (groupId, { status = 'ACTIVE', page = 0, size = 20, signal } = {}) =>
-  get(pageOf(membershipSchema), `/groups/${pathId(groupId)}/members`, { status, ...pageParams(page, size) }, signal)
+export const listMembers = async (groupId, { status = 'ACTIVE', search, page = 0, size = 20, signal } = {}) =>
+  get(pageOf(membershipSchema), `/groups/${pathId(groupId)}/members`,
+    { ...(status != null && { status }), ...(search && { search }), ...pageParams(page, size) }, signal)
 
 export const changeMemberRole = async (groupId, membershipId, { expectedGroupRevision, expectedMemberRevision, role: newRole }) =>
   post(membershipChangeSchema, `/groups/${pathId(groupId)}/members/${pathId(membershipId)}/role`,
@@ -128,7 +132,7 @@ export const removeMember = async (groupId, membershipId, { expectedGroupRevisio
 /** `expectedMemberRevision` is the new owner's membership revision. */
 export const transferOwnership = async (groupId, { expectedGroupRevision, expectedMemberRevision, newOwnerMembershipId }) =>
   post(membershipChangeSchema, `/groups/${pathId(groupId)}/transfer-owner`,
-    { expectedGroupRevision, expectedMemberRevision, newOwnerMembershipId })
+    stringify({ expectedGroupRevision, expectedMemberRevision, newOwnerMembershipId: new LosslessNumber(pathId(newOwnerMembershipId)) }))
 
 export const leaveGroup = async (groupId, { expectedGroupRevision, expectedMemberRevision }) =>
   post(membershipChangeSchema, `/groups/${pathId(groupId)}/leave`, { expectedGroupRevision, expectedMemberRevision })

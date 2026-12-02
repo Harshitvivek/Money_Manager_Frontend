@@ -12,7 +12,7 @@ import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import GroupIdentityCard from './GroupIdentityCard.jsx'
 import GroupsOverview from './GroupsOverview.jsx'
 import { membershipEnabled } from './groupRules.js'
@@ -120,13 +120,23 @@ function ActiveGroups({ userId, identity, justActivated, writable, projection })
 
 function GroupsPage() {
   const userId = useAuthStore((state) => state.user?.id)
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const enabled = groupsEnabled(capabilities.data)
   const identity = useQuery({ ...groupIdentityOptions(userId), enabled })
   const [justActivated, setJustActivated] = useState(false)
 
   if (capabilities.isPending) {
     return <div className="space-y-6"><PageHeader title="Groups" /><SkeletonLoader label="Loading Groups" className="h-32 w-full" /></div>
+  }
+  if (capabilities.isError) {
+    return <div className="space-y-6"><PageHeader title="Groups" />
+      <Card><div role="alert"><EmptyState icon={UsersRound} title="Unable to check Groups availability"
+        description={capabilities.error?.errorCode === 'INVALID_CAPABILITIES_RESPONSE'
+          ? 'The feature availability response was invalid. Please try again.'
+          : 'Feature availability could not be checked. Please try again.'}
+        action={<Button variant="secondary" disabled={capabilities.isFetching}
+          onClick={() => void capabilities.refetch()}>{capabilities.isFetching ? 'Checking…' : 'Retry'}</Button>} /></div></Card>
+    </div>
   }
   if (!enabled) {
     return <div className="space-y-6"><PageHeader title="Groups" />

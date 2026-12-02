@@ -14,7 +14,7 @@ import { useAuthStore } from '../../store/auth.store.js'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
 import GroupIdentityCard from '../groups/GroupIdentityCard.jsx'
 import { groupIdentityOptions, groupsEnabled } from '../groups/groupActivation.js'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 
 const schema = z.object({ displayName: z.string().trim().min(1, 'Enter a display name.').max(100, 'Use at most 100 characters.') })
 
@@ -47,7 +47,7 @@ function ProfileEditor({ user, onCancel, onSaved }) {
 }
 
 function GroupIdentitySection({ userId }) {
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const enabled = groupsEnabled(capabilities.data)
   const identity = useQuery({ ...groupIdentityOptions(userId), enabled })
   if (!enabled) return null

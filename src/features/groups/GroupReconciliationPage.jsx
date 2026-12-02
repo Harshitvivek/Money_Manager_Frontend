@@ -1,53 +1,33 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { History, RefreshCw, Wallet } from 'lucide-react'
-import { createAccount, listAccounts } from '../../api/account.api.js'
-import { listCategories } from '../../api/category.api.js'
-import { getGroupSettlement, getGroupSettlementCompensation, listGroupSettlements } from '../../api/groupSettlement.api.js'
+import { getGroupSettlement, getGroupSettlementCompensation } from '../../api/groupSettlement.api.js'
+import { getProjectionSettlementSource } from '../../api/groupProjection.api.js'
 import Badge from '../../components/common/Badge.jsx'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
-import Input from '../../components/common/Input.jsx'
 import Select from '../../components/common/Select.jsx'
 import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
-import { accountKeys } from '../accounts/accountKeys.js'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import { groupExpenseQueries } from './groupExpenseQueries.js'
 import { groupProjectionQueries, groupProjectionKeys } from './groupProjectionQueries.js'
 import { groupErrorMessage, groupQueries } from './groupRules.js'
+import { privateOptionPage, privateOptions } from './groupPrivateOptions.js'
+import PrivatePartyAccounts from './PrivatePartyAccounts.jsx'
+import PagedOptionSelect from './PagedOptionSelect.jsx'
 
 const pageSize = 20
-const accountPageSize = 100
 const amountOf = (value) => <DashboardAmount amount={value} tone="neutral" />
 const privateAccountKey = (kind, membershipId) => `${kind}:${membershipId ?? ''}`
 const projectionEnabled = (capabilities) => capabilities?.groupPersonalProjection === true
 const isZeroAmount = (value) => /^0(?:\.0{1,2})?$/.test(String(value))
-
-async function loadAll(fetchPage, signal, maxPages = 20) {
-  const items = []
-  for (let page = 0; page < maxPages; page += 1) {
-    const result = await fetchPage(page, signal)
-    items.push(...result.items)
-    if (page + 1 >= result.totalPages) return items
-  }
-  throw new Error('Too many private options to load safely. Narrow the account or category list and retry.')
-}
-
-async function findSettlementByReceipt(groupId, receiptId, signal) {
-  for (let page = 0; ; page += 1) {
-    const result = await listGroupSettlements(groupId, { params: { state: 'CONFIRMED', page, size: 100 }, signal })
-    const found = result.items.find((item) => item.receiptId === receiptId)
-    if (found) return getGroupSettlement(groupId, found.id, { signal })
-    if (page + 1 >= result.totalPages) return null
-  }
-}
 
 function sourceText(item, group, expense, settlement, compensation) {
   if (item.sourceKind === 'EXPENSE' && expense) return `${expense.expenseKind === 'BUSINESS' ? 'Work expense' : 'Shared expense'}: ${expense.description}`
@@ -87,7 +67,7 @@ function mapParties(item, group, expense, settlement) {
       key: privateAccountKey('MEMBER', expense.authorMembershipId),
       label: `${expense.author.displayName || `@${expense.author.username}`} (payer)` }]
   }
-  if (item.sourceKind === 'SETTLEMENT' && settlement?.receipt) {
+  if ((item.sourceKind === 'SETTLEMENT' || item.sourceKind === 'COMPENSATION') && settlement?.receipt) {
     const { debtor, creditor } = settlement.receipt
     const ownMembership = String(group.myMembership.id)
     const other = debtor?.membershipId === ownMembership ? creditor : debtor
@@ -102,28 +82,6 @@ function mapParties(item, group, expense, settlement) {
     }
   }
   return []
-}
-
-function privateOptions(userId, enabled, groupId, needed) {
-  const moneyParams = { accountGroup: 'MONEY', status: 'ACTIVE', page: 0, size: accountPageSize, sortBy: 'name', sortDirection: 'asc' }
-  const personParams = { accountGroup: 'PERSON', status: 'ACTIVE', page: 0, size: accountPageSize, sortBy: 'name', sortDirection: 'asc' }
-  const categoryParams = { type: 'EXPENSE', status: 'ACTIVE', page: 0, size: 100, sortBy: 'name', sortDirection: 'asc' }
-  const accountQuery = (params, label, needed) => ({
-    queryKey: ['accounts', 'group-projection', String(userId), label, params],
-    queryFn: async ({ signal }) => loadAll((page, requestSignal) =>
-      listAccounts({ params: { ...params, page }, signal: requestSignal }), signal),
-    enabled: enabled && needed, retry: 1,
-  })
-  return {
-    money: accountQuery(moneyParams, 'MONEY', needed.money),
-    person: accountQuery(personParams, 'PERSON', needed.person),
-    categories: {
-      queryKey: ['categories', 'group-projection', String(userId), groupId, categoryParams],
-      queryFn: async ({ signal }) => loadAll((page, requestSignal) =>
-        listCategories({ params: { ...categoryParams, page }, signal: requestSignal }), signal, 10),
-      enabled: enabled && needed.category, retry: 1,
-    },
-  }
 }
 
 function Preview({ query, request, sourceRevision, options, linkedSource }) {
@@ -158,21 +116,19 @@ function Preview({ query, request, sourceRevision, options, linkedSource }) {
   </div>
 }
 
-function ProjectionEditor({ userId, item, group, expense, settlement, operation, refresh }) {
+function ProjectionEditor({ userId, item, group, expense, settlement, compensation, operation, refresh }) {
   const client = useQueryClient()
   const [mode, setMode] = useState('')
   const [moneyAccountId, setMoneyAccountId] = useState('')
   const [expenseCategoryId, setExpenseCategoryId] = useState('')
   const [partyAccounts, setPartyAccounts] = useState({})
-  const [showEditor, setShowEditor] = useState(false)
-  const [createPerson, setCreatePerson] = useState(false)
-  const [creatingPerson, setCreatingPerson] = useState(false)
-  const [personName, setPersonName] = useState('')
+  const [showEditor, setShowEditor] = useState(item.state !== 'CURRENT'
+    && (item.sourceKind !== 'COMPENSATION' || item.projectionRevision != null))
   const [createError, setCreateError] = useState(null)
   const [notice, setNotice] = useState(null)
-  const createPersonLock = useRef(false)
   const sourceKind = item.sourceKind
   const isExpense = sourceKind === 'EXPENSE'
+  const isCompensation = sourceKind === 'COMPENSATION'
   const mine = group?.myMembership
   const business = group?.type === 'BUSINESS_EXPENSES'
   const payer = isExpense && !business && String(expense?.authorMembershipId) === String(mine?.id)
@@ -183,7 +139,8 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
   const needsCategory = isExpense && !business && !isZeroAmount(ownShare)
   const parties = useMemo(() => mapParties(item, group, expense, settlement),
     [item, group, expense, settlement])
-  const sourceReady = isExpense ? Boolean(expense && group) : Boolean(settlement?.receipt && group)
+  const sourceReady = isExpense ? Boolean(expense && group)
+    : Boolean(settlement?.receipt && group && (!isCompensation || compensation))
   const options = privateOptions(userId, showEditor && sourceReady, item.groupId, {
     money: needsMoney, person: parties.length > 0, category: needsCategory,
   })
@@ -191,7 +148,7 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
   const person = useQuery(options.person)
   const categories = useQuery(options.categories)
   const projectionRevision = item.projectionRevision
-  const sourceRevision = isExpense ? expense?.revision : 0
+  const sourceRevision = isExpense ? expense?.revision : isCompensation ? compensation?.revision : 0
   const receiptRevision = settlement?.compensationHead?.revision
 
   const request = useMemo(() => {
@@ -216,7 +173,7 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
     }
     if (!settlement?.receipt || receiptRevision == null || !moneyAccountId || parties.some((party) => !partyAccounts[party.key])) return null
     return {
-      expectedSourceRevision: 0, expectedProjectionRevision: projectionRevision,
+      expectedSourceRevision: sourceRevision, expectedProjectionRevision: projectionRevision,
       expectedReceiptRevision: receiptRevision, moneyAccountId,
       partyMappings: parties.map((party) => ({
         partyKind: party.partyKind, ...(party.membershipId ? { membershipId: party.membershipId } : {}),
@@ -228,7 +185,8 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
   const preview = useQuery({
     ...(isExpense
       ? groupProjectionQueries.expensePreview(userId, item.sourceId, request)
-      : groupProjectionQueries.settlementPreview(userId, item.sourceId, request)),
+      : isCompensation ? groupProjectionQueries.compensationPreview(userId, item.sourceId, request)
+        : groupProjectionQueries.settlementPreview(userId, item.sourceId, request)),
     enabled: Boolean(request),
   })
   const currentPreview = Boolean(request && preview.data && !preview.isFetching && !preview.isError
@@ -238,41 +196,18 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
   const optionsError = showEditor && ((needsMoney && money.isError) || (parties.length > 0 && person.isError)
     || (needsCategory && categories.isError))
   const blocked = operation.busy || Boolean((operation.pending && !operation.pending.definitive) || operation.storageError)
-  const receiptSettled = sourceKind === 'SETTLEMENT' && settlement?.state === 'CONFIRMED'
+  const receiptSettled = !isExpense && settlement?.state === 'CONFIRMED'
   const canOpen = sourceReady && (isExpense || receiptSettled)
-
-  async function createPersonAccount() {
-    if (createPersonLock.current) return
-    const label = personName.trim()
-    if (!label) { setCreateError('Enter a private label for this PERSON account.'); return }
-    createPersonLock.current = true
-    setCreatingPerson(true)
-    setCreateError(null)
-    try {
-      await createAccount({ name: label, accountGroup: 'PERSON', openingBalance: '0', description: 'Private identity mapping for a group reconciliation' })
-      await client.invalidateQueries({ queryKey: accountKeys.all })
-      await person.refetch()
-      setPersonName('')
-      setCreatePerson(false)
-    } catch (error) {
-      await person.refetch()
-      setCreateError(!error.status || error.status >= 500
-        ? 'The result of creating this private account is unknown. Refresh your PERSON accounts before trying again.'
-        : error.message || 'The private PERSON account could not be created.')
-    } finally {
-      createPersonLock.current = false
-      setCreatingPerson(false)
-    }
-  }
 
   async function accept() {
     if (!request || !currentPreview || blocked) return
     setNotice(null)
     try {
       await operation.run({
-        kind: isExpense ? 'group-projection-expense' : 'group-projection-settlement',
+        kind: isExpense ? 'group-projection-expense' : isCompensation ? 'group-projection-compensation' : 'group-projection-settlement',
         groupId: String(item.groupId),
-        ...(isExpense ? { expenseId: String(item.sourceId) } : { receiptId: String(item.sourceId) }),
+        ...(isExpense ? { expenseId: String(item.sourceId) }
+          : isCompensation ? { compensationId: String(item.sourceId) } : { receiptId: String(item.sourceId) }),
         payload: request,
       })
       setShowEditor(false)
@@ -292,12 +227,15 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
     {isExpense ? 'This expense does not currently have a full source view available for private reconciliation.'
       : 'Only a confirmed receipt can be linked to a personal ledger.'}
   </p>
-  if (item.state === 'CURRENT' && item.acceptedSourceRevision === item.latestSourceRevision
+  if (item.state === 'CURRENT' && (isCompensation || item.acceptedSourceRevision === item.latestSourceRevision)
       && !(item.pendingItems ?? []).some((pending) => pending.kind === 'COMPENSATION' && pending.status !== 'ACCEPTED')) {
     return <p className="rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">
       Your private projection is current for this source. Group balances and private account reconciliation remain separate.
     </p>
   }
+  if (isCompensation && item.projectionRevision == null) return <p className="text-sm text-muted">
+    First link the original confirmed receipt in your private backlog. Its preview includes any corrections already confirmed.
+  </p>
   return <div className="space-y-4">
     {notice && <p role="status" className="rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">{notice}</p>}
     {item.state === 'REVIEW_REQUIRED' && <p className="rounded-xl bg-canvas p-3 text-sm text-ink">
@@ -306,6 +244,9 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
     {sourceKind === 'SETTLEMENT' && <p className="rounded-xl bg-canvas p-3 text-sm text-ink">
       The group receipt is already confirmed. This separate action records only your side in your private ledger; it does not confirm or change the group payment.
       {group.type === 'BUSINESS_EXPENSES' && ' Business reimbursement is not personal income or a second expense.'}
+    </p>}
+    {isCompensation && <p className="rounded-xl bg-canvas p-3 text-sm text-ink">
+      This confirmed correction changes only your own private side when accepted. The original group receipt remains unchanged.
     </p>}
     {sourceKind === 'EXPENSE' && business && <p className="rounded-xl bg-canvas p-3 text-sm text-ink">
       The business claim stays in the group. Your personal expense is zero; optionally link the payment or record only the private receivable.
@@ -324,56 +265,26 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
           <option value="PAYER_LINKED">Link the personal payment and business receivable</option>
           <option value="BUSINESS_RECEIVABLE_ONLY">Record only the business receivable</option>
         </Select>}
-        {needsMoney && <Select label="Your active money account" value={moneyAccountId}
-          onChange={(event) => setMoneyAccountId(event.target.value)}>
-          <option value="">Choose your account</option>
-          {moneyAccountId && !(money.data ?? []).some((account) => account.id === moneyAccountId)
-            && <option value={moneyAccountId}>Selected account #{moneyAccountId} is unavailable; choose another</option>}
-          {(money.data ?? []).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-        </Select>}
-        {isExpense && !business && needsCategory && <Select label="Your private expense category" value={expenseCategoryId}
-          onChange={(event) => setExpenseCategoryId(event.target.value)}>
-          <option value="">Choose your category</option>
-          {expenseCategoryId && !(categories.data ?? []).some((category) => category.id === expenseCategoryId)
-            && <option value={expenseCategoryId}>Selected category #{expenseCategoryId} is unavailable; choose another</option>}
-          {(categories.data ?? []).filter((category) => category.status === 'ACTIVE' && category.type === 'EXPENSE')
-            .map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-        </Select>}
+        {needsMoney && <PagedOptionSelect label="Your active money account" value={moneyAccountId}
+          onChange={setMoneyAccountId} query={(params) => privateOptionPage(userId, 'MONEY', params)}
+          itemLabel={(account) => account.name} emptyLabel="Choose your account" />}
+        {isExpense && !business && needsCategory && <PagedOptionSelect label="Your private expense category" value={expenseCategoryId}
+          onChange={setExpenseCategoryId} query={(params) => privateOptionPage(userId, 'CATEGORY', params)}
+          itemLabel={(category) => category.name} emptyLabel="Choose your category" />}
         {needsCategory && categories.data?.length === 0 && <p className="text-sm text-muted">
           Create an expense category in <Link className="font-semibold text-brand" to="/categories">Categories</Link> before accepting this private projection.
         </p>}
         {needsMoney && money.data?.length === 0 && <p className="text-sm text-muted">
           Create a money account in <Link className="font-semibold text-brand" to="/accounts">Accounts</Link> before linking a payment.
         </p>}
-        {parties.map((party) => <Select key={party.key} label={`Your private PERSON account for ${party.label}`}
-          value={partyAccounts[party.key] ?? ''} onChange={(event) => setPartyAccounts((current) => ({ ...current, [party.key]: event.target.value }))}>
-          <option value="">Choose your account</option>
-          {partyAccounts[party.key] && !(person.data ?? []).some((account) => account.id === partyAccounts[party.key])
-            && <option value={partyAccounts[party.key]}>Selected account #{partyAccounts[party.key]} is unavailable; choose another</option>}
-          {(person.data ?? []).filter((account) => account.status === 'ACTIVE' && account.accountGroup === 'PERSON'
-            && (account.id === partyAccounts[party.key] || !Object.entries(partyAccounts).some(([key, value]) => key !== party.key && value === account.id)))
-            .map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-        </Select>)}
-        {parties.length > 0 && <div className="space-y-2 rounded-xl bg-canvas p-3">
-          <p className="text-sm text-muted">Private PERSON accounts are selected only by you. No matching is done by name and no other member can see these choices.</p>
-          <Button variant="secondary" onClick={() => { setCreatePerson((shown) => !shown); setCreateError(null) }}>
-            {createPerson ? 'Cancel new identity' : 'Create a private PERSON identity'}
-          </Button>
-          {createPerson && <div className="space-y-2">
-            <Input label="Private label" value={personName} onChange={(event) => setPersonName(event.target.value)}
-              maxLength={100} hint="Choose your own label; it does not have to match the group member's name." />
-            {createError && <p role="alert" className="text-sm text-negative">{createError}</p>}
-            <Button disabled={creatingPerson} onClick={() => void createPersonAccount()}>
-              {creatingPerson ? 'Creating…' : 'Create PERSON account'}
-            </Button>
-          </div>}
-        </div>}
+        <PrivatePartyAccounts userId={userId} parties={parties} selections={partyAccounts} person={person}
+          onChange={(key, value) => setPartyAccounts((current) => ({ ...current, [key]: value }))} />
         <section aria-label="Private preview" className="space-y-3 rounded-xl bg-canvas p-4">
           <h4 className="font-semibold">Server preview</h4>
           <Preview query={preview} request={request} sourceRevision={sourceRevision}
-            options={[...(money.data ?? []), ...(person.data ?? [])]} linkedSource={sourceText(item, group, expense, settlement)} />
+            options={[...(money.data ?? []), ...(person.data ?? [])]} linkedSource={sourceText(item, group, expense, settlement, compensation)} />
         </section>
-        {createError && !createPerson && <p role="alert" className="text-sm text-negative">{createError}</p>}
+        {createError && <p role="alert" className="text-sm text-negative">{createError}</p>}
         <div className="flex flex-wrap gap-2">
           <Button className="w-full sm:w-auto" disabled={!currentPreview || blocked} onClick={() => void accept()}>
             {operation.busy ? 'Saving privately…' : 'Accept private projection'}
@@ -396,7 +307,7 @@ function ProjectionEditor({ userId, item, group, expense, settlement, operation,
   </div>
 }
 
-function ReconciliationEntry({ userId, item, operation, refreshBacklog }) {
+function ReconciliationDetails({ userId, item, operation, refreshBacklog }) {
   const group = useQuery({ ...groupQueries.detail(userId, item.groupId), enabled: Boolean(item.groupId) })
   const expense = useQuery({
     ...groupExpenseQueries.detail(userId, item.groupId, item.sourceId),
@@ -404,7 +315,11 @@ function ReconciliationEntry({ userId, item, operation, refreshBacklog }) {
   })
   const settlementLookup = useQuery({
     queryKey: ['groups', String(userId), 'receipt-lookup', String(item.groupId), String(item.sourceId)],
-    queryFn: ({ signal }) => findSettlementByReceipt(item.groupId, item.sourceId, signal),
+    queryFn: async ({ signal }) => {
+      const source = await getProjectionSettlementSource(item.sourceId, { signal })
+      if (source.groupId !== item.groupId) throw new Error('The receipt belongs to a different group.')
+      return getGroupSettlement(source.groupId, source.settlementId, { signal })
+    },
     enabled: item.sourceKind === 'SETTLEMENT',
     retry: 1,
   })
@@ -415,37 +330,35 @@ function ReconciliationEntry({ userId, item, operation, refreshBacklog }) {
     enabled: item.sourceKind === 'COMPENSATION',
     retry: 1,
   })
+  const compensationSettlement = useQuery({
+    queryKey: ['groups', String(userId), 'compensation-settlement', String(item.groupId), String(compensation.data?.settlementId)],
+    queryFn: ({ signal }) => getGroupSettlement(item.groupId, compensation.data.settlementId, { signal }),
+    enabled: item.sourceKind === 'COMPENSATION' && Boolean(compensation.data?.settlementId),
+    retry: 1,
+  })
+  const sourceSettlement = item.sourceKind === 'COMPENSATION' ? compensationSettlement.data : settlement
   const loading = group.isPending || (item.sourceKind === 'EXPENSE' && expense.isPending)
     || (item.sourceKind === 'SETTLEMENT' && settlementLookup.isPending)
-    || (item.sourceKind === 'COMPENSATION' && compensation.isPending)
-  const source = item.sourceKind === 'EXPENSE' ? expense.data : settlement
-  const href = sourceHref(item, settlement, compensation.data)
-  const stateLabel = item.sourceKind === 'COMPENSATION' ? 'Private correction review unavailable'
-    : item.state === 'CURRENT' ? 'Private projection current'
-      : item.state === 'REVIEW_REQUIRED' ? 'Private review needed'
-        : item.state === 'AWAITING_ACCOUNT' ? 'Waiting for your account choice' : 'Not yet linked to your private ledger'
-  return <li className="space-y-3 p-4 sm:p-5">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-1">
-        <p className="break-words font-medium text-ink">{sourceText(item, group.data, expense.data, settlement, compensation.data)}</p>
-        {group.data && <p className="mt-1 text-sm text-muted">{group.data.name}</p>}
-        <p className="mt-1 text-sm text-muted">{stateLabel}</p>
-      </div>
-      <Badge variant={item.sourceKind !== 'COMPENSATION' && item.state === 'CURRENT' ? 'positive'
-        : item.sourceKind !== 'COMPENSATION' && item.state === 'REVIEW_REQUIRED' ? 'negative' : 'neutral'}>
-        {item.sourceKind === 'COMPENSATION' ? 'CORRECTION' : item.state.replaceAll('_', ' ')}
-      </Badge>
-    </div>
+    || (item.sourceKind === 'COMPENSATION' && (compensation.isPending || (compensation.data && compensationSettlement.isPending)))
+  const source = item.sourceKind === 'EXPENSE' ? expense.data : sourceSettlement
+  const href = sourceHref(item, sourceSettlement, compensation.data)
+  const sourceError = expense.error ?? settlementLookup.error ?? compensation.error ?? compensationSettlement.error ?? group.error
+  const retrySource = () => Promise.all([
+    group.refetch(),
+    ...(item.sourceKind === 'EXPENSE' ? [expense.refetch()] : []),
+    ...(item.sourceKind === 'SETTLEMENT' ? [settlementLookup.refetch()] : []),
+    ...(item.sourceKind === 'COMPENSATION' ? [compensation.refetch()] : []),
+    ...(item.sourceKind === 'COMPENSATION' && compensation.data ? [compensationSettlement.refetch()] : []),
+  ])
+  return <div className="space-y-3">
     {loading && <SkeletonLoader label="Loading source details" className="h-16 w-full" />}
-    {!loading && item.sourceKind === 'COMPENSATION' && <div className="space-y-2">
-      <p className="text-sm text-muted">This correction is confirmed in the group, but the backend does not provide a private preview for compensation yet. No private posting was made.</p>
-      {compensation.data && <Link className="font-semibold text-brand hover:text-brand-dark" to={href}>Open confirmed payment</Link>}
-      {compensation.isError && <p role="alert" className="text-sm text-negative">The correction could not be loaded. {groupErrorMessage(compensation.error)}</p>}
+    {!loading && sourceError && <div role="alert" className="space-y-2 text-sm text-negative">
+      <p>Source details could not be loaded. {groupErrorMessage(sourceError)}</p>
+      {settlementLookup.isError && <p>Receipt lookup requires the updated backend and access as a receipt party.</p>}
+      <Button variant="secondary" onClick={() => void retrySource()}>Retry source details</Button>
     </div>}
-    {!loading && item.sourceKind !== 'COMPENSATION' && (expense.isError || settlementLookup.isError) && <p role="alert" className="text-sm text-negative">
-      Source details could not be loaded. {groupErrorMessage(expense.error ?? settlementLookup.error)}
-    </p>}
     {!loading && source && group.data && <>
+      <p className="text-sm text-muted">{sourceText(item, group.data, expense.data, settlement, compensation.data)} · {group.data.name}</p>
       <Link className="inline-block font-semibold text-brand hover:text-brand-dark" to={href}>Open group source</Link>
       {item.sourceKind === 'SETTLEMENT' && settlement.receipt?.allocations?.some((line) => line.expenseId) && <div className="flex flex-wrap gap-3 text-sm">
         {settlement.receipt.allocations.filter((line) => line.expenseId).map((line) => <Link key={line.line}
@@ -453,32 +366,56 @@ function ReconciliationEntry({ userId, item, operation, refreshBacklog }) {
           Related expense #{line.expenseId}
         </Link>)}
       </div>}
-      <ProjectionEditor userId={userId} item={item} group={group.data} expense={expense.data} settlement={settlement}
+      <ProjectionEditor userId={userId} item={item} group={group.data} expense={expense.data} settlement={sourceSettlement}
+        compensation={compensation.data}
         operation={operation} refresh={async () => {
           await Promise.all([
             group.refetch(),
             ...(item.sourceKind === 'EXPENSE' ? [expense.refetch()] : []),
             ...(item.sourceKind === 'SETTLEMENT' ? [settlementLookup.refetch()] : []),
+            ...(item.sourceKind === 'COMPENSATION' ? [compensation.refetch(), compensationSettlement.refetch()] : []),
             refreshBacklog(),
           ])
         }} />
     </>}
-    {!loading && !group.data && <p role="alert" className="text-sm text-negative">{groupErrorMessage(group.error)}</p>}
+  </div>
+}
+
+function ReconciliationEntry({ userId, item, operation, refreshBacklog }) {
+  const [showDetails, setShowDetails] = useState(false)
+  const stateLabel = item.state === 'CURRENT' ? 'Private projection current'
+      : item.state === 'REVIEW_REQUIRED' ? 'Private review needed'
+        : item.state === 'AWAITING_ACCOUNT' ? 'Waiting for your account choice' : 'Not yet linked to your private ledger'
+  return <li className="space-y-3 p-4 sm:p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="break-words font-medium text-ink">{item.sourceLabel ?? sourceText(item)}</p>
+        <p className="mt-1 text-sm text-muted">{item.groupName ?? `Group #${item.groupId}`}</p>
+        <p className="mt-1 text-sm text-muted">{stateLabel}</p>
+      </div>
+      <Badge variant={item.state === 'CURRENT' ? 'positive' : item.state === 'REVIEW_REQUIRED' ? 'negative' : 'neutral'}>
+        {item.state.replaceAll('_', ' ')}
+      </Badge>
+    </div>
+    <details className="text-sm text-muted">
+      <summary className="cursor-pointer">Revision history</summary>
+      <p>Accepted revision: {item.acceptedSourceRevision ?? 'none'} · Current group revision: {item.latestSourceRevision ?? 'unknown'}</p>
+      <ul>{item.pendingItems.map((event) => <li key={`${event.kind}:${event.sourceRevision}`}>
+        {event.kind.replaceAll('_', ' ')} · revision {event.sourceRevision} · {event.status.replaceAll('_', ' ')}
+        {event.privateError ? ` · ${event.privateError}` : ''}
+      </li>)}</ul>
+    </details>
+    {!showDetails && <Button variant="secondary" onClick={() => setShowDetails(true)}>
+      <Wallet size={16} aria-hidden="true" /> Review source and private account effects
+    </Button>}
+    {showDetails && <ReconciliationDetails userId={userId} item={item} operation={operation} refreshBacklog={refreshBacklog} />}
   </li>
 }
 
 function ReconciliationList({ userId, operation }) {
   const [page, setPage] = useState(0)
   const query = useQuery(groupProjectionQueries.list(userId, { page, size: pageSize }))
-  const items = useMemo(() => {
-    const seen = new Set()
-    return (query.data?.items ?? []).filter((item) => {
-      const key = `${item.sourceKind}:${item.sourceId}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-  }, [query.data])
+  const items = query.data?.items ?? []
   if (query.isPending) return <SkeletonLoader label="Loading reconciliation backlog" className="h-40 w-full" />
   if (query.isError && !query.data) return <Card className="space-y-3 p-5">
     <p role="alert" className="text-sm text-negative">{groupErrorMessage(query.error)}</p>
@@ -500,7 +437,7 @@ function ReconciliationList({ userId, operation }) {
 
 function GroupReconciliationPage() {
   const userId = useAuthStore((state) => state.user?.id)
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   if (capabilities.isPending) return <div className="space-y-6"><PageHeader title="Personal reconciliation" /><SkeletonLoader label="Loading capability" className="h-32 w-full" /></div>
   if (!projectionEnabled(capabilities.data)) return <div className="space-y-6">

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { compareCurrency, isZeroCurrency, subtractCurrency, sumCurrency } from '../../utils/currency.js'
+import { positiveLongIdSchema } from '../../utils/longId.js'
 
 export const MAX_PARTICIPANTS = 200
 const amountPattern = /^(?:0|[1-9]\d{0,16})(?:\.\d{1,2})?$/
@@ -77,10 +78,10 @@ export const expenseFormSchema = z.object({
     .refine((value) => !amountPattern.test(value) || !isZeroCurrency(value), 'Enter an amount greater than zero.'),
   transactionDate: z.iso.date({ error: 'Enter a valid date.' }),
   description: z.string().trim().min(1, 'Describe the expense.').max(500, 'Use at most 500 characters.'),
-  groupCategoryId: z.union([z.literal(''), z.string().regex(/^[1-9]\d{0,17}$/)]),
+  groupCategoryId: z.union([z.literal(''), positiveLongIdSchema]),
   method: z.enum(['EQUAL', 'EXACT', 'PERCENT']),
   participants: z.array(z.object({
-    membershipId: z.string().regex(/^[1-9]\d{0,17}$/), selected: z.boolean(), amount: z.string(), percentage: z.string(),
+    membershipId: positiveLongIdSchema, selected: z.boolean(), amount: z.string(), percentage: z.string(),
   })),
 }).superRefine((values, context) => {
   if (values.expenseKind !== 'SHARED') return

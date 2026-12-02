@@ -1,5 +1,6 @@
 import { LosslessNumber, stringify } from 'lossless-json'
 import { apiClient } from './client.js'
+import { ApiError } from './errors.js'
 import { financialData, parseFinancialResponse } from './financialResponse.js'
 import {
   capabilitiesSchema, debtPaymentSchema, operationPreviewSchema, operationRevisionsSchema, personalDebtDetailSchema,
@@ -27,7 +28,13 @@ function writeOptions(key) {
 
 export async function getCapabilities({ signal } = {}) {
   const response = await apiClient.get('/capabilities', { ...config, signal })
-  return financialData(response, capabilitiesSchema)
+  try {
+    return financialData(response, capabilitiesSchema)
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+    throw new ApiError('The service returned an invalid feature availability response.',
+      { status: response.status, errorCode: 'INVALID_CAPABILITIES_RESPONSE' })
+  }
 }
 
 export async function getPersonalOperation(id, { signal } = {}) {

@@ -13,7 +13,7 @@ import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import ActionError from './ActionError.jsx'
@@ -173,7 +173,7 @@ function ActiveMemberView({ userId, group, writable, canPost, settlementsOn }) {
 }
 
 function GroupReportsLink({ groupId }) {
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   if (capabilities.data?.groupReports !== true) return null
   return <Card className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
     <div><h2 className="font-semibold text-ink">Group reports</h2>
@@ -186,7 +186,7 @@ function GroupReportsLink({ groupId }) {
 
 function GroupDetail({ userId, groupId }) {
   const query = useQuery(groupQueries.detail(userId, groupId))
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const writable = membershipEnabled(capabilities.data)
   const settlementsOn = settlementsEnabled(capabilities.data)
   if (query.isPending) return <div className="space-y-6"><PageHeader title="Group" /><SkeletonLoader label="Loading group" className="h-32 w-full" /></div>

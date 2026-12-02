@@ -9,16 +9,24 @@ import { isCurrencyAmount } from '../utils/currency.js'
 const id = z.string().regex(/^\d+$/)
 const count = id.transform(Number).pipe(z.number().int().nonnegative().safe())
 const money = z.string().refine(isCurrencyAmount)
+const groupSourceSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('EXPENSE'), groupId: id, sourceId: id }),
+  z.strictObject({ kind: z.literal('SETTLEMENT'), groupId: id, sourceId: id, settlementId: id }),
+])
 const transactionSchema = z.object({
   id, type: z.enum(['EXPENSE', 'INCOME', 'LEND', 'BORROW', 'TRANSFER', 'REPAYMENT_RECEIVED', 'REPAYMENT_MADE',
-    'ON_BEHALF', 'DEBT_PAYMENT']),
+    'ON_BEHALF', 'DEBT_PAYMENT', 'GROUP_EXPENSE', 'GROUP_SETTLEMENT']),
   amount: money, transactionDate: z.iso.date(),
   sourceAccountId: id.nullable(), destinationAccountId: id.nullable(), personAccountId: id.nullable(),
   categoryId: id.nullable(), dueDate: z.iso.date().nullable(), description: z.string().nullable(),
   notes: z.string().nullable(), status: z.enum(['POSTED', 'REVERSED']), revision: count,
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(),
   operationId: id.optional(), ownExpenseAmount: money.optional(), components: financialComponentsSchema.optional(),
+  groupSource: groupSourceSchema.optional(),
 }).refine(hasDocumentedComposition)
+  .refine((row) => row.groupSource === undefined
+    || (row.type === 'GROUP_EXPENSE' && row.groupSource.kind === 'EXPENSE')
+    || (row.type === 'GROUP_SETTLEMENT' && row.groupSource.kind === 'SETTLEMENT'))
 const pageSchema = z.object({ items: z.array(transactionSchema), page: count, size: count, totalElements: count, totalPages: count })
 const config = { transformResponse: [parseFinancialResponse] }
 

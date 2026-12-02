@@ -5,8 +5,10 @@ import { writeDebtPayment, writePersonalOperation } from '../../api/personal.api
 import { writeGroupExpense } from '../../api/groupExpense.api.js'
 import { writeGroupSettlement } from '../../api/groupSettlement.api.js'
 import { writeGroupProjection } from '../../api/groupProjection.api.js'
-import { ApiError } from '../../api/errors.js'
+import { apiClient } from '../../api/client.js'
+import { ApiError, responseData } from '../../api/errors.js'
 import { useAuthStore } from '../../store/auth.store.js'
+import { positiveLongId, positiveLongIdSchema } from '../../utils/longId.js'
 
 const id = z.string().regex(/^\d+$/)
 const amount = z.string().regex(/^(?:0|[1-9]\d{0,16})(?:\.\d{1,2})?$/)
@@ -35,9 +37,9 @@ const percentage = z.string().regex(/^(?:100(?:\.0{1,4})?|\d{1,2}(?:\.\d{1,4})?)
 const participants = (item) => z.array(item).min(1).max(200)
   .refine((items) => new Set(items.map((entry) => entry.membershipId)).size === items.length)
 const groupSplit = z.discriminatedUnion('method', [
-  z.object({ method: z.literal('EQUAL'), participants: participants(z.object({ membershipId: id }).strict()) }).strict(),
-  z.object({ method: z.literal('EXACT'), participants: participants(z.object({ membershipId: id, amount }).strict()) }).strict(),
-  z.object({ method: z.literal('PERCENT'), participants: participants(z.object({ membershipId: id, percentage }).strict()) }).strict(),
+  z.object({ method: z.literal('EQUAL'), participants: participants(z.object({ membershipId: positiveLongIdSchema }).strict()) }).strict(),
+  z.object({ method: z.literal('EXACT'), participants: participants(z.object({ membershipId: positiveLongIdSchema, amount }).strict()) }).strict(),
+  z.object({ method: z.literal('PERCENT'), participants: participants(z.object({ membershipId: positiveLongIdSchema, percentage }).strict()) }).strict(),
 ])
 const revision = z.number().int().min(0).safe()
 const groupVersion = {
@@ -45,13 +47,18 @@ const groupVersion = {
   split: groupSplit.optional(),
 }
 // Shared groups send exactly one split shape; business groups send none (the claimant is always the signed-in author).
-const groupExpensePayload = z.object({ expectedGroupRevision: z.number().int().min(0).safe(), ...groupVersion }).strict()
 const groupChange = {
   expectedGroupRevision: z.number().int().min(0).safe(), expectedRevision: revisionChange.expectedRevision, reason: revisionChange.reason,
 }
-const groupRef = { groupId: z.string().regex(/^[1-9]\d{0,15}$/), expenseKind: z.enum(['SHARED', 'BUSINESS']) }
+const groupRef = { groupId: positiveLongIdSchema, expenseKind: z.enum(['SHARED', 'BUSINESS']) }
 const projectionMapping = z.object({
-  partyKind: z.enum(['MEMBER', 'BUSINESS']), membershipId: id.optional(), personAccountId: id,
+  partyKind: z.enum(['MEMBER', 'BUSINESS']), membershipId: positiveLongIdSchema.optional(), personAccountId: id,
+}).strict()
+const groupExpensePayload = z.object({
+  expectedGroupRevision: z.number().int().min(0).safe(), ...groupVersion,
+  myPersonalPosting: z.object({
+    moneyAccountId: id, expenseCategoryId: id.optional(), partyMappings: z.array(projectionMapping).max(50),
+  }).strict().optional(),
 }).strict()
 const projectionBase = {
   expectedSourceRevision: revision,
@@ -71,7 +78,7 @@ const proposalBase = {
   positionId: id, expectedPositionRevision: revision, amount, transactionDate: z.iso.date(),
   description: z.string().trim().min(1).max(500).optional(),
 }
-const base = { key: z.uuid(), definitive: z.boolean().default(false) }
+const base = { key: z.uuid(), definitive: z.boolean().default(false), recoveryVersion: z.literal(2).optional(), idEncoding: z.literal('long-string-v1').optional() }
 const operationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('create'), ...base, payload }).strict(),
   z.object({ kind: z.literal('update'), ...base, id, payload }).strict(),
@@ -109,8 +116,8 @@ const operationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('group-settlement-propose'), ...base, groupId: groupRef.groupId, positionKind: z.enum(['SHARED_PAIR', 'BUSINESS_CLAIM']),
     payload: z.union([
-      z.object({ ...proposalBase, debtorMembershipId: id, creditorMembershipId: id }).strict(),
-      z.object({ ...proposalBase, employeeMembershipId: id, direction: z.enum(['BUSINESS_TO_EMPLOYEE', 'EMPLOYEE_TO_BUSINESS']) }).strict(),
+      z.object({ ...proposalBase, debtorMembershipId: positiveLongIdSchema, creditorMembershipId: positiveLongIdSchema }).strict(),
+      z.object({ ...proposalBase, employeeMembershipId: positiveLongIdSchema, direction: z.enum(['BUSINESS_TO_EMPLOYEE', 'EMPLOYEE_TO_BUSINESS']) }).strict(),
     ]),
   }).strict().refine((operation) => (operation.positionKind === 'BUSINESS_CLAIM') === ('employeeMembershipId' in operation.payload)),
   z.object({
@@ -133,6 +140,10 @@ const operationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('group-projection-settlement'), ...base, groupId: groupRef.groupId, receiptId: id,
     payload: settlementProjectionPayload,
   }).strict(),
+  z.object({
+    kind: z.literal('group-projection-compensation'), ...base, groupId: groupRef.groupId, compensationId: id,
+    payload: settlementProjectionPayload,
+  }).strict(),
 ])
 const rejectedCodes = new Set([
   'VALIDATION_ERROR', 'BAD_REQUEST', 'INVALID_TRANSACTION_AMOUNT', 'INVALID_TRANSACTION_TYPE',
@@ -145,7 +156,7 @@ const rejectedCodes = new Set([
   'REVISION_CONFLICT', 'FEATURE_DISABLED', 'INVALID_AMOUNT', 'INVALID_SPLIT', 'INVALID_PERSONAL_COMPONENT',
   'PERSONAL_OPERATION_NOT_FOUND', 'PERSONAL_DEBT_NOT_FOUND', 'USE_LEGACY_REPAYMENT', 'USE_GROUP_SETTLEMENT',
   'INVALID_PERCENTAGE', 'GROUP_NOT_FOUND', 'GROUP_MEMBER_NOT_FOUND', 'GROUP_CATEGORY_NOT_FOUND', 'MEMBER_INACTIVE',
-  'CATEGORY_INACTIVE', 'GROUP_ARCHIVED', 'GROUP_WRITE_CONFLICT', 'GROUP_PERMISSION_DENIED', 'GROUP_IDENTITY_REQUIRED',
+  'CATEGORY_INACTIVE', 'GROUP_ARCHIVED', 'GROUP_PERMISSION_DENIED', 'GROUP_IDENTITY_REQUIRED',
   'GROUP_EXPENSE_NOT_FOUND', 'GROUP_EXPENSE_REVERSED',
   'BUSINESS_REPRESENTATIVE_REQUIRED', 'GROUP_POSITION_NOT_FOUND', 'GROUP_SETTLEMENT_NOT_FOUND', 'SETTLEMENT_PARTY_REQUIRED',
   'POSITION_STALE', 'SETTLEMENT_STATE_INVALID', 'SETTLEMENT_EXCEEDS_BALANCE', 'SELF_CONFIRMATION_FORBIDDEN',
@@ -169,6 +180,25 @@ function storageKey(userId) {
   return `money-manager:pending-transaction:${api}:${userId}`
 }
 
+function normalizeLegacyGroupIds(value) {
+  let ambiguous = false
+  const visit = (item) => {
+    if (!item || typeof item !== 'object') return
+    for (const [field, entry] of Object.entries(item)) {
+      if (field === 'groupId' || field === 'membershipId' || field.endsWith('MembershipId')) {
+        if (typeof entry === 'number') {
+          if (!Number.isSafeInteger(entry)) ambiguous = true
+          else item[field] = String(entry)
+        } else if (typeof entry === 'string' && positiveLongId(entry) && BigInt(entry) > BigInt(Number.MAX_SAFE_INTEGER)) {
+          ambiguous = true
+        }
+      } else visit(entry)
+    }
+  }
+  visit(value)
+  return ambiguous
+}
+
 export function readPendingOperation(userId) {
   const raw = localStorage.getItem(storageKey(userId))
   if (raw === null) return null
@@ -178,9 +208,14 @@ export function readPendingOperation(userId) {
   } catch {
     throw new ApiError('The saved transaction recovery record is invalid. Do not start another transaction until it is resolved.')
   }
+  if (typeof value?.kind === 'string' && value.kind.startsWith('group-') && value.idEncoding !== 'long-string-v1' && normalizeLegacyGroupIds(value)) {
+    if (!z.uuid().safeParse(value.key).success) throw new ApiError('The saved transaction recovery record is invalid. Do not start another transaction until it is resolved.')
+    return { kind: value.kind, key: value.key, definitive: false, ambiguousIdentifiers: true }
+  }
   const parsed = operationSchema.safeParse(value)
   if (!parsed.success) throw new ApiError('The saved transaction recovery record is invalid. Do not start another transaction until it is resolved.')
-  return parsed.data
+  // Older clients could persist a rejection without proof of a prior uncertain attempt's outcome.
+  return parsed.data.recoveryVersion === 2 ? parsed.data : { ...parsed.data, definitive: false }
 }
 
 function checkSession(userId, version) {
@@ -202,7 +237,8 @@ export async function executeTransaction(userId, input = null) {
     let canMarkDefinitive
     if (input) {
       if (operation && !operation.definitive) throw new ApiError('A previous financial operation is unresolved. Retry it before starting another.')
-      const parsed = operationSchema.safeParse({ ...input, key: operation?.key || crypto.randomUUID(), definitive: false })
+      const parsed = operationSchema.safeParse({ ...input, key: operation?.key || crypto.randomUUID(), definitive: false, recoveryVersion: 2,
+        ...(input.kind?.startsWith('group-') && { idEncoding: 'long-string-v1' }) })
       if (!parsed.success) throw new ApiError('Invalid transaction request. No transaction was sent.')
       const candidate = parsed.data
       const signature = (value) => JSON.stringify([value.kind, value.id || null, value.debtRef || null, value.groupId || null,
@@ -214,6 +250,8 @@ export async function executeTransaction(userId, input = null) {
       localStorage.setItem(key, JSON.stringify(operation))
     } else if (!operation) {
       throw new ApiError('There is no pending transaction to retry.')
+    } else if (operation.ambiguousIdentifiers) {
+      throw new ApiError('This older saved operation has an ambiguous identifier. Check its result or contact support; do not retry it as a new transaction.')
     } else {
       canMarkDefinitive = operation.definitive
       operation = { ...operation, definitive: false }
@@ -231,5 +269,26 @@ export async function executeTransaction(userId, input = null) {
       }
       throw error
     }
+  })
+}
+
+export async function resolvePendingOperation(userId) {
+  if (!navigator.locks) {
+    throw new ApiError('Safe transaction recovery is unavailable in this browser.')
+  }
+  const version = useAuthStore.getState().sessionVersion
+  const key = storageKey(userId)
+  return navigator.locks.request(key, async () => {
+    checkSession(userId, version)
+    const operation = readPendingOperation(userId)
+    if (!operation || operation.definitive) throw new ApiError('There is no unresolved operation to check.')
+    const response = await apiClient.post('/financial-write-recovery/resolve', null, {
+      timeout: 20000, headers: { 'Idempotency-Key': operation.key },
+    })
+    const result = z.strictObject({ outcome: z.enum(['NOT_APPLIED', 'RECORDED']) }).safeParse(responseData(response))
+    if (!result.success) throw new ApiError('The service returned an invalid recovery response.')
+    checkSession(userId, version)
+    if (result.data.outcome === 'NOT_APPLIED') localStorage.removeItem(key)
+    return result.data.outcome
   })
 }

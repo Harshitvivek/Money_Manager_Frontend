@@ -8,7 +8,7 @@ import Card from '../../components/common/Card.jsx'
 import DateDisplay from '../../components/common/DateDisplay.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
 import Pagination from '../../components/common/Pagination.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import { groupReportsEnabled } from '../groups/groupReportQueries.js'
 import { useAuthStore } from '../../store/auth.store.js'
 import DashboardAmount from './DashboardAmount.jsx'
@@ -18,7 +18,7 @@ import { dashboardKeys } from './dashboardKeys.js'
 function GroupActivitySection() {
   const [page, setPage] = useState(0)
   const userId = useAuthStore((state) => state.user?.id)
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const enabled = groupReportsEnabled(capabilities.data)
   const activity = useQuery({
     queryKey: dashboardKeys.groupActivity(page),

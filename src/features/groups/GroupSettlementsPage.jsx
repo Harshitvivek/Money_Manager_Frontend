@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import {
@@ -14,7 +14,7 @@ import { settlementsEnabled } from './groupSettlementRules.js'
 
 function Settlements({ userId, groupId }) {
   const group = useQuery(groupQueries.detail(userId, groupId))
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const title = group.data?.type === 'BUSINESS_EXPENSES' ? 'Reimbursements' : 'Settle up'
   const header = <PageHeader eyebrow={group.data ? <Link to={`/groups/${groupId}`} className="hover:text-ink">{group.data.name}</Link> : 'Groups'}

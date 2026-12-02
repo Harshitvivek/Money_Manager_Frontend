@@ -15,11 +15,11 @@ import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import DebtPaymentForm from './DebtPaymentForm.jsx'
 import { debtEventLabels, personEffect, signedTone } from './personalFormat.js'
-import { capabilitiesOptions, personalDebtOptions } from './personalQueries.js'
+import { useCapabilities, personalDebtOptions } from './personalQueries.js'
 
 function DebtDetail({ debtRef }) {
   const query = useQuery(personalDebtOptions(debtRef))
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const [paying, setPaying] = useState(false)
   const disabled = operation.busy || Boolean((operation.pending && !operation.pending.definitive) || operation.storageError)

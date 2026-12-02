@@ -150,8 +150,10 @@ function InviteForm({ userId, group }) {
 
   return <div className="space-y-4 px-5 py-4 sm:px-6">
     {pendingRecord && <div role="status" className="space-y-2 rounded-xl bg-canvas p-3 text-sm text-ink">
-      <p>An earlier invitation may not have finished sending. Retry it safely; it will not send a duplicate.</p>
-      <Button variant="secondary" disabled={invite.pending} onClick={retryPending}>Retry earlier invitation</Button>
+      {pendingRecord.ambiguousIdentifier
+        ? <p>An older invitation has an ambiguous group identifier. Contact support before sending another invitation. Request key: {pendingRecord.key}</p>
+        : <><p>An earlier invitation may not have finished sending. Retry it safely; it will not send a duplicate.</p>
+          <Button variant="secondary" disabled={invite.pending} onClick={retryPending}>Retry earlier invitation</Button></>}
     </div>}
     {sent && <p role="status" className="rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">Invitation sent to {sent}. It expires in 7 days.</p>}
     <form className="flex flex-wrap items-start gap-3" noValidate onSubmit={find}>

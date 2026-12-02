@@ -47,7 +47,14 @@ function Sidebar({ onNavigate }) {
         <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
           Workspace
         </p>
-        <NavigationGroup items={visibleNavigation(mainNavigation, capabilities.data)} onNavigate={onNavigate} />
+        <NavigationGroup items={visibleNavigation(mainNavigation, capabilities.isError ? undefined : capabilities.data)} onNavigate={onNavigate} />
+        {capabilities.isPending && <p role="status" className="px-3 py-2 text-xs text-muted">Checking feature availability…</p>}
+        {capabilities.isError && <div role="alert" className="space-y-1 px-3 py-2 text-xs text-negative">
+          <p>{capabilities.error?.errorCode === 'INVALID_CAPABILITIES_RESPONSE'
+            ? 'The feature availability response was invalid.' : 'Feature availability could not be checked.'}</p>
+          <button type="button" className="min-h-11 font-semibold underline" disabled={capabilities.isFetching}
+            onClick={() => void capabilities.refetch()}>{capabilities.isFetching ? 'Checking…' : 'Retry'}</button>
+        </div>}
         <div className="mt-auto pt-10">
           <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
             Account

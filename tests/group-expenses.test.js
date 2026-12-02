@@ -12,9 +12,10 @@ import {
   mergeParticipants, previewPayload, reasonSchema, reversalPayload, splitProgress,
 } from '../src/features/groups/groupExpenseForm.js'
 import { netDirection, owesBack, owesPhrase, partyLabel } from '../src/features/groups/groupExpenseFormat.js'
-import { canChangeExpense, expenseKindOf, expensePostingEnabled } from '../src/features/groups/groupExpenseQueries.js'
+import { canChangeExpense, expenseKindOf, expensePostingEnabled, groupExpenseQueries } from '../src/features/groups/groupExpenseQueries.js'
+import { privateOptionPage } from '../src/features/groups/groupPrivateOptions.js'
 import { groupErrorMessage } from '../src/features/groups/groupRules.js'
-import { executeTransaction, readPendingOperation } from '../src/features/transactions/pendingOperation.js'
+import { executeTransaction, readPendingOperation, resolvePendingOperation } from '../src/features/transactions/pendingOperation.js'
 import { invalidateOperationEffects } from '../src/features/transactions/transactionQueries.js'
 import { useAuthStore } from '../src/store/auth.store.js'
 
@@ -45,6 +46,60 @@ const businessPreviewJson = `{"groupId":2,"groupRevision":0,"currency":"INR","am
   + `"groupCategory":null,"splitMethod":null,"payer":${ref(21, 'ravi')},"payerShare":null,"allocations":[],"rounding":null,"obligations":[],`
   + `"expenseKind":"BUSINESS","businessClaim":{"business":${businessParty},"claimantMembershipId":21,"claimant":${ref(21, 'ravi')},"amount":1000.00}}`
 const ackJson = '{"operationId":7,"resourceType":"GROUP_EXPENSE","resourceId":70,"revision":0,"receiptId":null}'
+
+test('option searches request one scoped page and reports explicitly include former members', async () => {
+  const old = apiClient.defaults.adapter
+  const requests = []
+  apiClient.defaults.adapter = async (config) => {
+    requests.push({ url: config.url, params: config.params })
+    return { status: 200, config, headers: {},
+      data: '{"success":true,"data":{"items":[],"page":0,"size":100,"totalElements":0,"totalPages":0}}' }
+  }
+  try {
+    await groupExpenseQueries.reportMembers('1', '2', { search: 'former', page: 0 }).queryFn({})
+    assert.deepEqual(requests.at(-1).params, { search: 'former', page: 0, size: 100 })
+    await groupExpenseQueries.activeMembers('1', '2', { search: 'former', page: 11 }).queryFn({})
+    assert.deepEqual(requests.at(-1).params, { status: 'ACTIVE', search: 'former', page: 11, size: 100 })
+    await groupExpenseQueries.reportCategories('1', '2', { search: 'historic', page: 6 }).queryFn({})
+    assert.deepEqual(requests.at(-1).params, { search: 'historic', page: 6, size: 100 })
+    await privateOptionPage('1', 'MONEY', { search: 'late account', page: 21 }).queryFn({})
+    assert.equal(requests.at(-1).params.search, 'late account')
+    assert.equal(requests.at(-1).params.page, 21)
+    assert.equal(requests.at(-1).params.accountGroup, 'MONEY')
+    assert.equal(requests.length, 4)
+  } finally { apiClient.defaults.adapter = old }
+})
+
+test('search finds later members, categories and private accounts without fetching earlier pages', async () => {
+  const old = apiClient.defaults.adapter
+  const requests = []
+  const date = '2026-01-01T00:00:00Z'
+  apiClient.defaults.adapter = async (config) => {
+    requests.push(config)
+    let item
+    if (config.url.endsWith('/members')) item = {
+      id: 1001, username: 'former', displayName: null, role: 'MEMBER', status: 'REMOVED',
+      exitReason: 'ADMIN_DEACTIVATED', revision: 1, firstJoinedAt: date, joinedAt: date, leftAt: date,
+    }
+    else if (config.url.endsWith('/categories')) item = {
+      id: 501, groupId: 2, name: 'Historic', status: 'INACTIVE', revision: 0, createdAt: date, updatedAt: date,
+    }
+    else item = { id: 2001, name: 'Private', accountGroup: 'MONEY', accountType: 'BANK',
+      openingBalance: 0, description: null, status: 'ACTIVE', createdAt: date, updatedAt: date }
+    return { status: 200, config, headers: {},
+      data: JSON.stringify({ success: true, data: { items: [item], page: 0, size: 100, totalElements: 1, totalPages: 1 } }) }
+  }
+  try {
+    const members = await groupExpenseQueries.reportMembers('1', '2', { search: 'former' }).queryFn({})
+    const categories = await groupExpenseQueries.reportCategories('1', '2', { search: 'historic' }).queryFn({})
+    const accounts = await privateOptionPage('1', 'MONEY', { search: 'private' }).queryFn({})
+    assert.equal(members.items[0].id, '1001')
+    assert.equal(categories.items[0].id, '501')
+    assert.equal(accounts.items[0].id, '2001')
+    assert.deepEqual(requests.map((request) => request.params.page), [0, 0, 0])
+    assert.equal(requests.length, 3)
+  } finally { apiClient.defaults.adapter = old }
+})
 
 test('shared expense form validates exact splits and builds only documented fields', () => {
   assert.deepEqual(issuesOf(shared()), [])
@@ -170,6 +225,9 @@ test('group expense posts share the single recovery slot, retry with the same ke
     if (failure === 'stale') throw reject(config, 409, 'MEMBER_INACTIVE')
     if (failure === 'former') throw reject(config, 403, 'GROUP_PERMISSION_DENIED')
     if (failure === 'server') throw reject(config, 500, 'INTERNAL_ERROR')
+    if (config.url === '/financial-write-recovery/resolve') {
+      return { status: 200, config, headers: {}, data: '{"success":true,"data":{"outcome":"NOT_APPLIED"}}' }
+    }
     return { status: 201, config, headers: {}, data: `{"success":true,"data":${config.url === '/transactions' ? '{"id":10,"type":"EXPENSE","amount":12.30,"transactionDate":"2026-01-01","sourceAccountId":1,"destinationAccountId":null,"personAccountId":null,"categoryId":4,"dueDate":null,"description":null,"notes":null,"status":"POSTED","revision":0,"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}' : ackJson}}` }
   }
   const input = { kind: 'group-expense-create', groupId: '1', expenseKind: 'SHARED', payload: expensePayload(shared(), 3) }
@@ -213,6 +271,40 @@ test('group expense posts share the single recovery slot, retry with the same ke
     await executeTransaction('1')
     assert.equal(requests.at(-1).key, legacyKey)
     assert.equal(requests.at(-1).path, '/transactions')
+
+    const slot = 'money-manager:pending-transaction:http://localhost:8080/api/v1:1'
+    const legacy = { ...input, key: legacyKey, groupId: 1,
+      payload: { ...input.payload, split: { method: 'EQUAL', participants: [{ membershipId: 11 }, { membershipId: 12 }] } } }
+    storage.set(slot, JSON.stringify(legacy))
+    await executeTransaction('1')
+    assert.equal(requests.at(-1).key, legacyKey)
+    assert.match(requests.at(-1).body, /"membershipId":11/)
+    assert.match(requests.at(-1).body, /"membershipId":12/)
+
+    for (const ambiguous of [9007199254740992, '9007199254740992']) {
+      const raw = JSON.stringify({ ...legacy, groupId: ambiguous })
+      storage.set(slot, raw)
+      assert.equal(readPendingOperation('1').ambiguousIdentifiers, true)
+      const before = requests.length
+      await assert.rejects(executeTransaction('1'), /ambiguous identifier/)
+      assert.equal(requests.length, before)
+      assert.equal(storage.get(slot), raw)
+      assert.equal(await resolvePendingOperation('1'), 'NOT_APPLIED')
+      assert.equal(requests.at(-1).key, legacyKey)
+      assert.equal(storage.has(slot), false)
+    }
+
+    const high = { ...input, groupId: '9007199254740993', payload: { ...input.payload,
+      split: { method: 'EQUAL', participants: [{ membershipId: '9223372036854775807' }] } } }
+    failure = 'timeout'
+    await assert.rejects(executeTransaction('1', high))
+    const first = requests.at(-1)
+    assert.equal(readPendingOperation('1').groupId, high.groupId)
+    failure = null
+    await executeTransaction('1')
+    assert.deepEqual(requests.at(-1), first)
+    assert.equal(first.path, '/groups/9007199254740993/expenses')
+    assert.match(first.body, /"membershipId":9223372036854775807/)
   } finally {
     apiClient.defaults.adapter = old
     useAuthStore.getState().clearSession()
@@ -225,7 +317,7 @@ test('group expense results refresh only that group, not personal totals', async
   const keys = []
   const client = { invalidateQueries: async ({ queryKey }) => { keys.push(queryKey) } }
   await invalidateOperationEffects(client, 1, { kind: 'group-expense-create', groupId: '7' })
-  assert.deepEqual(keys, [['groups', '1', 'group', '7'], ['dashboard', 'group-activity']])
+  assert.deepEqual(keys, [['groups', '1', 'group', '7'], ['dashboard', 'group-activity'], ['group-projections', '1']])
   keys.length = 0
   await invalidateOperationEffects(client, 1, { kind: 'create' })
   assert.ok(keys.some((key) => key[0] === 'transactions'))

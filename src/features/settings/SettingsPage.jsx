@@ -52,7 +52,7 @@ function SettingsPage() {
   }
   return <div className="space-y-6"><PageHeader title="Settings" description="Manage your password and sessions." />
     <Card className="p-5 sm:p-6"><h2 className="text-lg font-semibold">Change password</h2>
-      <p className="mt-1 text-sm text-muted">Changing your password revokes refresh sessions. You will need to sign in again.</p>
+      <p className="mt-1 text-sm text-muted">Changing your password signs out all devices. You will need to sign in again.</p>
       <form className="mt-5 max-w-lg space-y-4" noValidate onSubmit={(event) => void handleSubmit(submit)(event)}>
         {message && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">{message}</p>}
         <PasswordInput label="Current password" autoComplete="current-password" maxLength={100} required error={errors.currentPassword?.message} {...register('currentPassword')} />
@@ -62,12 +62,12 @@ function SettingsPage() {
       </form>
     </Card>
     <Card className="p-5 sm:p-6"><h2 className="text-lg font-semibold">Sessions</h2>
-      <p className="mt-1 text-sm text-muted">Sign out from this browser or revoke refresh sessions on all devices.</p>
+      <p className="mt-1 text-sm text-muted">Sign out from this browser or invalidate sessions on all devices.</p>
       <div className="mt-5 flex flex-wrap gap-3"><Button variant="secondary" disabled={pending || signingOut} onClick={() => setConfirm('one')}>Logout</Button>
         <Button variant="secondary" disabled={pending || signingOut} onClick={() => setConfirm('all')}>Logout from all sessions</Button></div>
     </Card>
     <ConfirmDialog open={Boolean(confirm)} onClose={() => setConfirm(null)} onConfirm={signOut} title={confirm === 'all' ? 'Logout from all sessions?' : 'Logout?'} confirmLabel="Logout">
-      {confirm === 'all' ? 'This revokes refresh sessions on all devices.' : 'This signs you out on this browser.'}
+      {confirm === 'all' ? 'This invalidates access and refresh sessions on all devices.' : 'This signs you out on this browser.'}
     </ConfirmDialog>
   </div>
 }

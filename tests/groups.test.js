@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import axios from 'axios'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { apiClient } from '../src/api/client.js'
 import { activateGroupIdentity, getGroupIdentity } from '../src/api/group.api.js'
 import { capabilitiesSchema } from '../src/api/financialSchemas.js'
@@ -19,6 +20,11 @@ const inactive = { activated: false, username: null, userCode: null, groupUserRe
 const ok = (config, data, status = 200) => ({ data: { success: true, data }, status, config, headers: {} })
 const fail = (config, status, errorCode, errors = null) => {
   throw new axios.AxiosError('Rejected', 'ERR_BAD_REQUEST', config, null, { status, data: { success: false, message: 'Rejected', errorCode, errors }, config })
+}
+const failFinancial = (config, status, errorCode) => {
+  throw new axios.AxiosError('Rejected', 'ERR_BAD_REQUEST', config, null, {
+    status, data: JSON.stringify({ success: false, message: 'Rejected', errorCode, errors: null }), config,
+  })
 }
 
 function withBrowser(run) {
@@ -178,13 +184,13 @@ test('Groups navigation is shown only when the backend advertises groupIdentity'
   const original = apiClient.defaults.adapter
   let body = null
   apiClient.defaults.adapter = async (config) => {
-    if (!body) fail(config, 404, 'NOT_FOUND')
+    if (!body) failFinancial(config, 404, 'NOT_FOUND')
     return { data: `{"success":true,"data":${body}}`, status: 200, config, headers: {} }
   }
   try {
     const query = navigationCapabilitiesOptions()
     assert.deepEqual(query.queryKey, ['capabilities'])
-    assert.equal(groupsEnabled(await query.queryFn({ signal: undefined })), false)
+    await assert.rejects(query.queryFn({ signal: undefined }), (error) => error.status === 404)
     body = '{"financialContract":2,"personalExpenseOperations":true,"personalDebtPayments":true,"groupIdentity":true,"groupFinancials":false}'
     assert.equal(groupsEnabled(await query.queryFn({ signal: undefined })), true)
   } finally { apiClient.defaults.adapter = original }
@@ -198,4 +204,47 @@ test('Groups navigation is shown only when the backend advertises groupIdentity'
   const parsed = capabilitiesSchema.parse({ financialContract: '2', personalExpenseOperations: true, personalDebtPayments: true, groupIdentity: true, groupFinancials: false })
   assert.equal(parsed.groupIdentity, true)
   assert.equal(capabilitiesSchema.safeParse({ financialContract: '2', personalExpenseOperations: true, personalDebtPayments: true, groupIdentity: 'yes' }).success, false)
+})
+
+test('capability errors stay errors and retry updates both shared observers', async () => {
+  const original = apiClient.defaults.adapter
+  const client = new QueryClient()
+  let mode = 'failure'
+  apiClient.defaults.adapter = async (config) => {
+    if (mode === 'failure') failFinancial(config, 503, 'SERVICE_UNAVAILABLE')
+    const body = mode === 'malformed'
+      ? '{"financialContract":2,"personalExpenseOperations":true,"personalDebtPayments":true,"groupIdentity":"yes"}'
+      : `{"financialContract":2,"personalExpenseOperations":true,"personalDebtPayments":true,"groupIdentity":${mode === 'enabled'}}`
+    return { data: `{"success":true,"data":${body}}`, status: 200, config, headers: {} }
+  }
+  const nav = new QueryObserver(client, navigationCapabilitiesOptions())
+  const page = new QueryObserver(client, navigationCapabilitiesOptions())
+  const unsubscribeNav = nav.subscribe(() => {})
+  const unsubscribePage = page.subscribe(() => {})
+  try {
+    await nav.refetch()
+    assert.equal(nav.getCurrentResult().isError, true)
+    assert.equal(page.getCurrentResult().data, undefined)
+    mode = 'malformed'
+    await page.refetch()
+    assert.equal(page.getCurrentResult().isError, true)
+    assert.equal(page.getCurrentResult().error.errorCode, 'INVALID_CAPABILITIES_RESPONSE')
+    assert.equal(page.getCurrentResult().data, undefined)
+    mode = 'disabled'
+    await page.refetch()
+    assert.equal(page.getCurrentResult().isSuccess, true)
+    assert.equal(nav.getCurrentResult().data.groupIdentity, false)
+    mode = 'enabled'
+    await nav.refetch()
+    assert.equal(page.getCurrentResult().data.groupIdentity, true)
+    mode = 'failure'
+    await nav.refetch()
+    assert.equal(nav.getCurrentResult().isError, true)
+    assert.equal(page.getCurrentResult().isError, true)
+  } finally {
+    unsubscribeNav()
+    unsubscribePage()
+    client.clear()
+    apiClient.defaults.adapter = original
+  }
 })

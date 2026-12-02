@@ -97,6 +97,17 @@ server.
    and a specifically designated disposable test account. Configuration
    changes require rebuilding the static frontend.
 
+Older saved group writes whose group or membership IDs may already have lost
+precision cannot be safely retried. Keep the saved record, use its recovery
+check, and contact support with the displayed request key if a result was
+recorded. Do not submit a replacement unless recovery confirms it was not
+applied.
+An older pending invitation with a potentially rounded group ID is similarly
+blocked; contact support with its displayed request key rather than resending.
+Close older application tabs before upgrading. Resolve pending group financial
+writes before rolling back: older frontend versions cannot safely read the
+new identifier encoding or distinguish adjacent large IDs.
+
 ## Installable app (PWA)
 
 Production builds include a web app manifest, icons in `public/`, and a
@@ -332,8 +343,10 @@ existing session and CSRF handling; a failed revocation is reported on login.
 Groups is optional and appears in desktop and mobile navigation only when
 `GET /capabilities` returns `groupIdentity: true` (backend flag
 `FEATURE_GROUP_IDENTITY`). A missing field, `false`, or a failed capability read
-hides it; `/groups` then shows an "isn't available" message. No group financial
-actions exist in this release, even when `groupFinancials` is advertised.
+hides it. `/groups` reports a successfully disabled feature separately from a
+failed or invalid capability response. Both navigation and `/groups` offer retry;
+a successful retry updates the same session. A missing endpoint on an older backend
+is treated as a failed read, not proof that the feature is disabled.
 
 Visiting Groups only reads `GET /users/me/group-identity`; activation happens
 only when the user submits the form. Inactive users see an explanation, a
@@ -451,6 +464,11 @@ Shared groups choose the participants (the payer can be left out) and a split:
 equal, exact amounts or percentages (up to 4 decimal places). Business groups
 show a work expense with no participants or split; the preview states that the
 business owes the claimant the full amount and that colleagues owe nothing.
+Member, group-category and private-account pickers search and page on the server
+while retaining selected values. In large groups, explicitly select participants;
+at most 200 may share one expense. Historical report filters include former
+members. Deploy the backend version that supports `search` on group members and
+categories before this frontend; older backends ignore those filters.
 
 All money figures come from the backend. The form checks formats and shows
 progress text such as "Allocated 99.9999% of 100.0000%" using exact decimal

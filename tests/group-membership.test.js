@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import axios from 'axios'
 import { apiClient } from '../src/api/client.js'
 import { capabilitiesSchema } from '../src/api/financialSchemas.js'
+import { groupExpenseBody } from '../src/api/groupExpense.api.js'
+import { emptyExpenseForm, expenseFormSchema, expensePayload } from '../src/features/groups/groupExpenseForm.js'
 import {
   acceptInviteLink, createGroup, createInviteLink, getGroup, inviteMember, listGroups, listMembers, previewInviteLink,
   transferOwnership,
@@ -35,9 +37,9 @@ const group = (over = {}) => ({
   id: 5, name: 'Trip', description: null, type: 'SHARED_EXPENSES', currency: 'INR', status: 'ACTIVE', revision: 3,
   myMembership: member(), createdAt: t0, updatedAt: t0, archivedAt: null, ...over,
 })
-const ok = (config, data, status = 200) => ({ data: { success: true, data }, status, config, headers: {} })
+const ok = (config, data, status = 200) => ({ data: JSON.stringify({ success: true, data }), status, config, headers: {} })
 const reject = (config, status, errorCode) => {
-  throw new axios.AxiosError('Rejected', 'ERR_BAD_REQUEST', config, null, { status, data: { success: false, message: 'Rejected', errorCode }, config })
+  throw new axios.AxiosError('Rejected', 'ERR_BAD_REQUEST', config, null, { status, data: JSON.stringify({ success: false, message: 'Rejected', errorCode }), config })
 }
 
 async function withAdapter(handler, run) {
@@ -90,12 +92,49 @@ test('membership writes send exactly the documented bodies', async () => {
       method: 'post', url: '/groups', params: undefined, key: 'key-1',
       body: { name: 'Trip', description: null, type: 'SHARED_EXPENSES', currency: 'INR' },
     })
+
     await transferOwnership(5, { expectedGroupRevision: 3, expectedMemberRevision: 1, newOwnerMembershipId: 12 })
     assert.deepEqual(calls[1].body, { expectedGroupRevision: 3, expectedMemberRevision: 1, newOwnerMembershipId: 12 })
     assert.equal(calls[1].url, '/groups/5/transfer-owner')
     await assert.rejects(createGroup({ name: 'x', type: 'SHARED_EXPENSES' }, 'bad key!'), /Invalid idempotency key/)
     assert.equal(calls.length, 2)
   })
+})
+
+test('long group and member IDs survive HTTP, links, selection, cache keys and numeric JSON', async () => {
+      const ids = ['9007199254740992', '9007199254740993', '9223372036854775807']
+      const original = apiClient.defaults.adapter
+      const calls = []
+      apiClient.defaults.adapter = async (config) => {
+        calls.push(config)
+        const body = JSON.stringify({ success: true, data: {
+          items: ids.map((id) => group({ id, myMembership: member({ id }) })), page: 0, size: 20, totalElements: 3, totalPages: 1,
+        } }).replace(/("(?:id|groupId)":)"(\d+)"/g, '$1$2')
+        if (config.method === 'post') {
+          const change = JSON.stringify({ success: true, data: { group: group(), membership: member() } })
+          return { data: change, status: 200, config, headers: {} }
+        }
+        return { data: body, status: 200, config, headers: {} }
+      }
+      try {
+        const page = await listGroups()
+        assert.deepEqual(page.items.map((g) => g.id), ids)
+        assert.deepEqual(page.items.map((g) => g.myMembership.id), ids)
+        const form = { ...emptyExpenseForm('SHARED', page.items.map((g) => g.myMembership), '2026-03-01'), amount: '100', description: 'Lunch' }
+        assert.equal(expenseFormSchema.safeParse(form).success, true)
+        const body = groupExpenseBody(expensePayload(form, 0))
+        for (const id of ids) {
+          assert.equal(parseGroupId(`/groups/${id}`.slice('/groups/'.length)), id)
+          assert.ok(body.includes(`"membershipId":${id}`))
+        }
+        assert.notDeepEqual(groupKeys.group('1', ids[0]), groupKeys.group('1', ids[1]))
+        await transferOwnership(ids[1], { expectedGroupRevision: 0, expectedMemberRevision: 0, newOwnerMembershipId: ids[2] })
+        assert.equal(calls.at(-1).url, `/groups/${ids[1]}/transfer-owner`)
+        assert.match(calls.at(-1).data, /"newOwnerMembershipId":9223372036854775807/)
+        for (const bad of ['0', '01', '9223372036854775808', '1e3', 9007199254740992]) {
+          await assert.rejects(getGroup(bad), /Invalid identifier/)
+        }
+      } finally { apiClient.defaults.adapter = original }
 })
 
 test('invite codes travel only in request bodies and created codes are validated', async () => {
@@ -128,6 +167,7 @@ test('targeted invites resend the identical body and key after an uncertain resu
         const write = (body) => keyedWrite({
           userId: 7, scope: 'invite:5', intent: '{"ref":"gu_X"}', body, send: (saved, key) => inviteMember(5, saved, key),
         })
+
         const first = { expectedGroupRevision: 3, target: { kind: 'GROUP_USER_REF', value: 'gu_X' } }
         await assert.rejects(write(first))
         assert.equal(isUncertain({ status: 503 }), true)
@@ -143,6 +183,26 @@ test('targeted invites resend the identical body and key after an uncertain resu
         assert.equal(calls.length, 1)
         assert.equal(store.size, 0, 'definite rejections do not keep a retry key')
       })
+    })
+  } finally { useAuthStore.getState().clearSession() }
+})
+
+test('legacy rounded invitation scopes stay blocked rather than targeting an adjacent group', async () => {
+  useAuthStore.getState().setAccessToken('token')
+  useAuthStore.getState().setAuthenticated({ id: 7 })
+  try {
+    await withLocalStorage(async (store) => {
+      const name = 'money-manager:group-write:/api/v1:7:invite:9007199254740992'
+      const raw = JSON.stringify({ key: 'legacy-key', intent: 'old', body: { expectedGroupRevision: 1 } })
+      store.set(name, raw)
+      const pending = readPendingWrite(7, 'invite:9007199254740993')
+      assert.equal(pending.ambiguousIdentifier, true)
+      assert.equal(pending.key, 'legacy-key')
+      let sent = false
+      await assert.rejects(keyedWrite({ userId: 7, scope: 'invite:9007199254740993', intent: 'new', body: {},
+        send: () => { sent = true } }), /ambiguous group identifier/)
+      assert.equal(sent, false)
+      assert.equal(store.get(name), raw)
     })
   } finally { useAuthStore.getState().clearSession() }
 })
@@ -225,8 +285,8 @@ test('error mapping, staleness, capability gating and route IDs', () => {
   assert.equal(membershipEnabled({ groupMembership: true }), true)
   assert.equal(membershipEnabled({ groupMembership: 'true' }), false)
   assert.equal(membershipEnabled(undefined), false)
-  assert.equal(parseGroupId('42'), 42)
-  for (const bad of ['0', '-1', '1e3', 'abc', '01', '12345678901234567']) assert.equal(parseGroupId(bad), null)
+  assert.equal(parseGroupId('42'), '42')
+  for (const bad of ['0', '-1', '1e3', 'abc', '01', '9223372036854775808']) assert.equal(parseGroupId(bad), null)
   assert.deepEqual(groupKeys.list(7, 0).slice(0, 2), ['groups', '7'])
 })
 

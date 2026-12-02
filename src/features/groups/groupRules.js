@@ -4,6 +4,7 @@ import {
   getGroup, listActivity, listGroupInvitations, listGroups, listInbox, listInviteLinks, listMembers,
 } from '../../api/groupMembership.api.js'
 import { useAuthStore } from '../../store/auth.store.js'
+import { positiveLongId } from '../../utils/longId.js'
 
 export const pageSize = 20
 
@@ -46,7 +47,7 @@ export const membershipEnabled = (capabilities) => capabilities?.groupMembership
 
 /** Parses a route `:groupId`; anything other than a positive integer is treated as not found without a request. */
 export function parseGroupId(value) {
-  return typeof value === 'string' && /^[1-9][0-9]{0,15}$/.test(value) ? Number(value) : null
+  return typeof value === 'string' ? positiveLongId(value) : null
 }
 
 export const groupTypeInfo = {
@@ -219,6 +220,17 @@ function local() {
 export function readPendingWrite(userId, scope) {
   const store = local()
   const name = storageKey(userId, scope)
+  const groupId = scope.startsWith('invite:') ? positiveLongId(scope.slice(7)) : null
+  if (groupId && BigInt(groupId) > BigInt(Number.MAX_SAFE_INTEGER)) {
+    const oldName = storageKey(userId, `invite:${String(Number(groupId))}`)
+    const oldRaw = store?.getItem(oldName)
+    if (oldRaw != null) {
+      try {
+        const old = pendingSchema.safeParse(JSON.parse(oldRaw))
+        if (old.success && !old.data.key.startsWith('longid.')) return { ambiguousIdentifier: true, key: old.data.key }
+      } catch { /* normal invalid-record handling applies to the current scope */ }
+    }
+  }
   const raw = store?.getItem(name)
   if (raw == null) return null
   try {
@@ -263,7 +275,10 @@ export async function keyedWrite({ userId, scope, intent, body, send }) {
       throw new ApiError('Your session changed. Sign in again and retry.')
     }
     const pending = readPendingWrite(userId, scope)
-    const record = pending?.intent === intent ? pending : { key: newKey(), intent, body }
+    if (pending?.ambiguousIdentifier) {
+      throw new ApiError('An older invitation has an ambiguous group identifier. Contact support with its request key before sending another invitation.')
+    }
+    const record = pending?.intent === intent ? pending : { key: scope.startsWith('invite:') ? `longid.${newKey()}` : newKey(), intent, body }
     const store = local()
     store?.setItem(name, JSON.stringify(record))
     try {

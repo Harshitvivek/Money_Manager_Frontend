@@ -12,13 +12,14 @@ test('report APIs preserve financial precision, filters, pagination, and respons
   const original = apiClient.defaults.adapter
   const calls = []
   let mismatch = false
+  let statementMetadata = ',"entryKind":"CORRECTION_POST","revision":2'
   const loan = '{"originalTransactionId":12,"type":"LEND","originalAmount":30,"totalRepaid":10,"remainingAmount":20,"personAccountId":3,"personAccountName":"Sam","transactionDate":"2026-01-03","dueDate":null,"status":"PARTIALLY_REPAID","overdue":false}'
   apiClient.defaults.adapter = async (config) => {
     calls.push({ path: config.url, params: config.params })
     const body = {
       '/reports/monthly-summary': `{"year":2026,"month":${mismatch ? 2 : 1},"totalIncome":99999999999999999.99,"totalExpenses":1,"netIncome":99999999999999998.99,"transactionCount":1}`,
       '/reports/category-summary': '{"type":"EXPENSE","fromDate":"2026-01-01","toDate":"2026-01-31","totalAmount":1,"categories":[{"categoryId":3,"categoryName":"Food","totalAmount":1,"transactionCount":1,"percentage":100}]}',
-      '/reports/account-statement': '{"accountId":9007199254740993,"accountName":"Bank","accountGroup":"MONEY","fromDate":"2026-01-01","toDate":"2026-01-31","openingBalance":100,"closingBalance":90,"transactions":{"items":[{"entryId":1,"transactionId":2,"transactionType":"EXPENSE","transactionDate":"2026-01-04","createdAt":"2026-01-04T00:00:00Z","description":"Food","signedMovement":-10,"debit":10,"credit":0,"personMovement":null,"runningBalance":90}],"page":1,"size":20,"totalElements":21,"totalPages":2}}',
+      '/reports/account-statement': `{"accountId":9007199254740993,"accountName":"Bank","accountGroup":"MONEY","fromDate":"2026-01-01","toDate":"2026-01-31","openingBalance":100,"closingBalance":90,"transactions":{"items":[{"entryId":1,"transactionId":2,"transactionType":"EXPENSE","transactionDate":"2026-01-04","createdAt":"2026-01-04T00:00:00Z","description":"Food","signedMovement":-10,"debit":10,"credit":0,"personMovement":null,"runningBalance":90${statementMetadata}}],"page":1,"size":20,"totalElements":21,"totalPages":2}}`,
       '/reports/lending-borrowing': `{"totalLent":30,"totalBorrowed":5,"totalReceivedThroughRepayments":10,"totalRepaid":2,"currentReceivable":20,"currentPayable":3,"outstanding":{"items":[${loan}],"page":0,"size":20,"totalElements":1,"totalPages":1}}`,
     }[config.url]
     return { data: `{"success":true,"data":${body}}`, status: 200, config, headers: {} }
@@ -32,10 +33,16 @@ test('report APIs preserve financial precision, filters, pagination, and respons
     const statementParams = { accountId: '9007199254740993', ...dates, page: 1, size: 20 }
     const statement = await getStatementReport(statementParams)
     assert.equal(statement.transactions.items[0].runningBalance, '90')
+    assert.equal(statement.transactions.items[0].entryKind, 'CORRECTION_POST')
+    assert.equal(statement.transactions.items[0].revision, 2)
     assert.deepEqual(calls[2].params, statementParams)
     const lending = await getLendingReport({ personId: '3', page: 0, size: 20 })
     assert.equal(lending.outstanding.items[0].remainingAmount, '20')
     assert.deepEqual(calls[3].params, { personId: '3', page: 0, size: 20 })
+    statementMetadata = ''
+    assert.equal((await getStatementReport(statementParams)).transactions.items[0].entryKind, undefined)
+    statementMetadata = ',"entryKind":"UNKNOWN","revision":2'
+    await assert.rejects(getStatementReport(statementParams))
     mismatch = true
     await assert.rejects(getMonthlyReport({ year: '2026', month: '1' }), /different report period/)
   } finally { apiClient.defaults.adapter = original }

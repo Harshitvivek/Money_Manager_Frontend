@@ -13,12 +13,14 @@ import PendingTransaction from './PendingTransaction.jsx'
 import TransactionForm from './TransactionForm.jsx'
 import { transactionDetailOptions } from './transactionQueries.js'
 import useTransactionOperation from './useTransactionOperation.js'
-import { transactionRowInfo } from './transactionTypes.js'
+import { groupTransactionSourceHref, isOrdinaryTransactionType, transactionRowInfo } from './transactionTypes.js'
 import { ComponentList } from '../personal/PersonalEffects.jsx'
+import { useCapabilities } from '../personal/personalQueries.js'
 
 function TransactionDetailPage() {
   const { id } = useParams()
   const transaction = useQuery(transactionDetailOptions(id))
+  const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const [editing, setEditing] = useState(false)
   const [reversing, setReversing] = useState(false)
@@ -42,10 +44,12 @@ function TransactionDetailPage() {
     <PendingTransaction operation={operation} />
     <DashboardResult query={transaction} label="transaction">{(item) => {
       const composed = ['ON_BEHALF', 'DEBT_PAYMENT'].includes(item.type)
-      const editable = item.status === 'POSTED' && !item.type.startsWith('REPAYMENT_') && !composed
+      const groupManaged = ['GROUP_EXPENSE', 'GROUP_SETTLEMENT'].includes(item.type)
+      const sourceHref = groupTransactionSourceHref(item)
+      const editable = item.status === 'POSTED' && isOrdinaryTransactionType(item.type)
       const disabled = operation.busy || Boolean((operation.pending && !operation.pending.definitive) || operation.storageError)
       return <>
-        <PageHeader title={`Transaction #${item.id}`} description={`${composed ? transactionRowInfo(item).label : item.type.replaceAll('_', ' ')} · Revision ${item.revision}`}
+        <PageHeader title={`Transaction #${item.id}`} description={`${composed || groupManaged ? transactionRowInfo(item).label : item.type.replaceAll('_', ' ')} · Revision ${item.revision}`}
           actions={editable && <><Button variant="secondary" disabled={disabled} onClick={() => setEditing(true)}>Correct</Button><Button variant="secondary" disabled={disabled} onClick={() => { setError(null); setReversing(true) }}>Reverse</Button></>} />
         <Card className="space-y-5 p-6">
           <Badge>{item.status === 'POSTED' ? 'Posted' : 'Reversed'}</Badge>
@@ -61,6 +65,10 @@ function TransactionDetailPage() {
           {item.description && <div><p className="text-xs text-muted">Description</p><p className="mt-1 whitespace-pre-wrap break-words">{item.description}</p></div>}
           {item.notes && <div><p className="text-xs text-muted">Notes</p><p className="mt-1 whitespace-pre-wrap break-words">{item.notes}</p></div>}
           {item.type.startsWith('REPAYMENT_') && <p className="text-sm text-muted">Repayments are managed separately, not as income or expenses.</p>}
+          {groupManaged && <div className="space-y-2 text-sm">
+            <p className="text-muted">This entry is managed through its group source and private reconciliation, not by generic transaction correction or reversal.</p>
+            {sourceHref && capabilities.data?.groupIdentity === true && <Link className="inline-block font-semibold text-brand" to={sourceHref}>Open group source</Link>}
+          </div>}
           {composed && item.components && <div className="space-y-2">
             <h2 className="font-semibold">Effects</h2>
             <ComponentList components={item.components} settlement={item.type === 'DEBT_PAYMENT'} />

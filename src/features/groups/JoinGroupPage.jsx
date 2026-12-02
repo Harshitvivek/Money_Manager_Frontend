@@ -11,7 +11,7 @@ import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import ActionError from './ActionError.jsx'
 import { groupIdentityOptions, groupsEnabled } from './groupActivation.js'
 import { groupErrorMessage, groupKeys, groupTypeInfo, isUncertain, membershipEnabled } from './groupRules.js'
@@ -90,7 +90,7 @@ function JoinGroupPage() {
   const hasHash = Boolean(location.hash)
   useEffect(() => { if (hasHash) navigate(joinPath, { replace: true }) }, [hasHash, navigate])
 
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const enabled = groupsEnabled(capabilities.data)
   const identity = useQuery({ ...groupIdentityOptions(userId), enabled })
 

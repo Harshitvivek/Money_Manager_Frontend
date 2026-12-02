@@ -9,7 +9,7 @@ import Table from '../../components/common/Table.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import { DateFields, Amounts, ReportChart, ReportPagination } from '../reports/ReportCommon.jsx'
 import { defaultDates } from '../reports/reportDates.js'
 import { listGroupExpenses } from '../../api/groupExpense.api.js'
@@ -18,6 +18,7 @@ import { groupExpenseQueries } from './groupExpenseQueries.js'
 import { groupKeys, groupQueries, parseGroupId, groupTypeInfo } from './groupRules.js'
 import { groupReportsEnabled, groupReportQueries } from './groupReportQueries.js'
 import { BalancesPanel, PositionsPanel } from './GroupExpenses.jsx'
+import PagedOptionSelect from './PagedOptionSelect.jsx'
 
 const initialFilters = () => ({ ...defaultDates(), memberMembershipId: '', groupCategoryId: '', status: '' })
 const filtersForApi = ({ fromDate, toDate, memberMembershipId, groupCategoryId, status }) => ({
@@ -27,22 +28,20 @@ const filtersForApi = ({ fromDate, toDate, memberMembershipId, groupCategoryId, 
   ...(status && { status }),
 })
 
-function FilterForm({ draft, setDraft, onApply, onClear, categories, members, restricted }) {
+function FilterForm({ draft, setDraft, onApply, onClear, userId, groupId, restricted }) {
   const update = (key) => (event) => setDraft((current) => ({ ...current, [key]: event.target.value }))
   return <form className="grid gap-4 border-b border-line p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-6"
     onSubmit={(event) => { event.preventDefault(); onApply() }}>
     <DateFields draft={draft} setDraft={setDraft} />
     {!restricted && <>
-      <Select label="Member" value={draft.memberMembershipId} onChange={update('memberMembershipId')}>
-        <option value="">All members</option>
-        {(members ?? []).map((member) => <option key={member.id} value={member.id}>
-          @{member.username}{member.displayName ? ` · ${member.displayName}` : ''}
-        </option>)}
-      </Select>
-      <Select label="Group category" value={draft.groupCategoryId} onChange={update('groupCategoryId')}>
-        <option value="">All categories</option>
-        {(categories ?? []).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-      </Select>
+      <PagedOptionSelect label="Member" value={draft.memberMembershipId} emptyLabel="All members"
+        onChange={(value) => setDraft((current) => ({ ...current, memberMembershipId: value }))}
+        query={(params) => groupExpenseQueries.reportMembers(userId, groupId, params)}
+        itemLabel={(member) => `@${member.username}${member.displayName ? ` · ${member.displayName}` : ''} · ${member.status}`} />
+      <PagedOptionSelect label="Group category" value={draft.groupCategoryId} emptyLabel="All categories"
+        onChange={(value) => setDraft((current) => ({ ...current, groupCategoryId: value }))}
+        query={(params) => groupExpenseQueries.reportCategories(userId, groupId, params)}
+        itemLabel={(category) => category.name} />
     </>}
     <Select label="Expense status" value={draft.status} onChange={update('status')}>
       <option value="">All statuses (posted totals only)</option><option value="POSTED">Posted</option><option value="REVERSED">Reversed</option>
@@ -172,18 +171,11 @@ function GroupReportsPage() {
   const [draft, setDraft] = useState(initialFilters)
   const [filters, setFilters] = useState(() => filtersForApi(initialFilters()))
   const userId = useAuthStore((state) => state.user?.id)
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const group = useQuery({ ...groupQueries.detail(userId, groupId), enabled: groupId != null && Boolean(userId) })
   const enabled = groupId != null && groupReportsEnabled(capabilities.data)
   const summary = useQuery({ ...groupReportQueries.summary(userId, groupId, filters), enabled })
   const categories = useQuery({ ...groupReportQueries.categories(userId, groupId, filters), enabled })
-  const members = useQuery({
-    ...groupExpenseQueries.reportMembers(userId, groupId),
-    enabled: enabled && group.data?.myMembership?.status === 'ACTIVE',
-  })
-  const expenseCategories = useQuery({ ...groupExpenseQueries.reportCategories(userId, groupId),
-    enabled: enabled && group.data?.myMembership?.status === 'ACTIVE',
-  })
   if (groupId == null) return <div className="space-y-5"><PageHeader title="Group reports" /><p role="alert">This group is not available.</p></div>
   if (capabilities.isLoading || capabilities.isError) return <div className="space-y-5"><PageHeader title="Group reports" />
     <DashboardResult query={capabilities} label="application capabilities">{() => null}</DashboardResult></div>
@@ -200,9 +192,7 @@ function GroupReportsPage() {
     <Card className="overflow-hidden">
       <FilterForm draft={draft} setDraft={setDraft} restricted={!isActive} onApply={() => { setFilters(filtersForApi(draft)) }}
         onClear={() => { const clean = initialFilters(); setDraft(clean); setFilters(filtersForApi(clean)) }}
-        categories={expenseCategories.data?.items} members={members.data?.items} />
-      {expenseCategories.data?.truncated && <p className="px-5 py-3 text-xs text-muted sm:px-6">The category filter includes the first 500 group categories only.</p>}
-      {members.data?.truncated && <p className="px-5 py-3 text-xs text-muted sm:px-6">The member filter includes the first 1,000 group memberships only.</p>}
+        userId={userId} groupId={groupId} />
     </Card>
     <SummaryPanel query={summary} />
     <CategoryPanel query={categories} />

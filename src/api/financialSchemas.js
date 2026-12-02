@@ -168,6 +168,8 @@ export const reportStatementSchema = z.object({
       entryId: id, transactionId: id, transactionType: text, transactionDate: date,
       createdAt: z.iso.datetime(), description: nullableText, signedMovement: money,
       debit: money, credit: money, personMovement: nullableText, runningBalance: money,
+      entryKind: z.enum(['POST', 'CORRECTION_REVERSAL', 'CORRECTION_POST', 'REVERSAL']).optional(),
+      revision: count.optional(),
     })),
     page: count, size: count, totalElements: count, totalPages: count,
   }),

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import {
   getCapabilities, getOperationRevisions, getPersonalDebt, getPersonalOperation, listPersonalDebts, previewPersonalOperation,
 } from '../../api/personal.api.js'
@@ -11,22 +12,17 @@ export const personalKeys = {
   preview: (request) => ['personal', 'preview', request],
 }
 
-const disabled = { financialContract: 0, personalExpenseOperations: false, personalDebtPayments: false }
-
-/** Features stay hidden when the backend does not advertise them (older backend or capability read failure). */
 export const capabilitiesOptions = () => ({
   queryKey: ['capabilities'],
-  queryFn: async ({ signal }) => {
-    try {
-      return await getCapabilities({ signal })
-    } catch (error) {
-      if (error.cancelled) throw error
-      return disabled
-    }
-  },
+  queryFn: ({ signal }) => getCapabilities({ signal }),
   staleTime: 300_000,
   retry: false,
 })
+
+export function useCapabilities() {
+  const query = useQuery(capabilitiesOptions())
+  return query.isError ? { ...query, data: undefined } : query
+}
 
 export const personalOperationOptions = (id) => ({
   queryKey: personalKeys.operation(id), queryFn: ({ signal }) => getPersonalOperation(id, { signal }), retry: 1,

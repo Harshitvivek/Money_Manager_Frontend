@@ -12,7 +12,7 @@ import Textarea from '../../components/common/Textarea.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import { Row } from './GroupExpenseFields.jsx'
@@ -27,7 +27,6 @@ import {
   stateLabels, staleCodes, waitingText, whoIs,
 } from './groupSettlementRules.js'
 
-const idPattern = /^[1-9]\d{0,17}$/
 const amount = (value) => <DashboardAmount amount={value} tone="neutral" />
 const timestamp = { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
 
@@ -273,7 +272,7 @@ function SettlementView({ group, settlement, enabled, projectionEnabled, operati
 function Detail({ userId, groupId, settlementId }) {
   const group = useQuery(groupQueries.detail(userId, groupId))
   const settlement = useQuery(groupSettlementQueries.detail(userId, groupId, settlementId))
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const business = group.data?.type === 'BUSINESS_EXPENSES'
   const header = <PageHeader eyebrow={group.data ? <Link to={`/groups/${groupId}/settlements`} className="hover:text-ink">{group.data.name}</Link> : 'Groups'}
@@ -296,7 +295,7 @@ function GroupSettlementDetailPage() {
   const { groupId, settlementId } = useParams()
   const userId = useAuthStore((state) => state.user?.id)
   const id = parseGroupId(groupId)
-  if (id === null || !idPattern.test(settlementId ?? '')) {
+  if (id === null || parseGroupId(settlementId) === null) {
     return <div className="space-y-6"><PageHeader title="Payment record" /><NotFound description="This payment record does not exist or you cannot see it." /></div>
   }
   return <Detail key={`${id}:${settlementId}`} userId={userId} groupId={id} settlementId={settlementId} />

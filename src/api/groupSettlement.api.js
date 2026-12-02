@@ -4,14 +4,14 @@ import { apiClient } from './client.js'
 import { financialData, parseFinancialResponse } from './financialResponse.js'
 import { positionParty } from './groupExpense.api.js'
 import { isCurrencyAmount } from '../utils/currency.js'
+import { positiveLongId, positiveLongIdSchema } from '../utils/longId.js'
 
 // Settlement reads and writes use the lossless parser: every JSON number (amount, ID, revision) arrives as a string.
 const config = { transformResponse: [parseFinancialResponse] }
 const money = z.string().refine(isCurrencyAmount)
-const id = z.string().regex(/^\d+$/)
-const count = id.transform(Number).pipe(z.number().int().nonnegative().safe())
+const id = positiveLongIdSchema
+const count = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative().safe())
 const instant = z.iso.datetime({ offset: true })
-const groupIdPattern = /^[1-9]\d{0,15}$/
 
 export const settlementStates = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'INVALIDATED']
 const state = z.enum(settlementStates)
@@ -68,13 +68,15 @@ export const settlementAckSchema = z.strictObject({
 })
 
 function groupPath(groupId) {
-  if (!groupIdPattern.test(String(groupId))) throw new Error('Invalid group.')
-  return `/groups/${groupId}`
+  const id = positiveLongId(groupId)
+  if (!id) throw new Error('Invalid group.')
+  return `/groups/${id}`
 }
 
 function requireId(value) {
-  if (!/^[1-9]\d{0,17}$/.test(String(value))) throw new Error('Invalid identifier.')
-  return value
+  const id = positiveLongId(value)
+  if (!id) throw new Error('Invalid identifier.')
+  return id
 }
 
 const exact = (value) => new LosslessNumber(String(value))
@@ -83,9 +85,9 @@ const exact = (value) => new LosslessNumber(String(value))
 export function proposalBody(payload) {
   const body = { positionId: exact(payload.positionId), expectedPositionRevision: exact(payload.expectedPositionRevision) }
   if (payload.employeeMembershipId != null) {
-    Object.assign(body, { employeeMembershipId: exact(payload.employeeMembershipId), direction: payload.direction })
+    Object.assign(body, { employeeMembershipId: exact(requireId(payload.employeeMembershipId)), direction: payload.direction })
   } else {
-    Object.assign(body, { debtorMembershipId: exact(payload.debtorMembershipId), creditorMembershipId: exact(payload.creditorMembershipId) })
+    Object.assign(body, { debtorMembershipId: exact(requireId(payload.debtorMembershipId)), creditorMembershipId: exact(requireId(payload.creditorMembershipId)) })
   }
   Object.assign(body, { amount: exact(payload.amount), transactionDate: payload.transactionDate })
   if (payload.description) body.description = payload.description

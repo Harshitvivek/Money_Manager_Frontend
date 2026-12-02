@@ -3,16 +3,16 @@ import { LosslessNumber, stringify } from 'lossless-json'
 import { apiClient } from './client.js'
 import { financialData, parseFinancialResponse } from './financialResponse.js'
 import { isCurrencyAmount } from '../utils/currency.js'
+import { positiveLongId, positiveLongIdSchema } from '../utils/longId.js'
 
 // Group expense reads and writes use the lossless parser: every JSON number (amount, ID, revision) arrives as a string.
 const config = { transformResponse: [parseFinancialResponse] }
 const money = z.string().refine(isCurrencyAmount)
 const percentage = z.string().regex(/^\d{1,3}(?:\.\d{1,4})?$/)
-const id = z.string().regex(/^\d+$/)
-const count = id.transform(Number).pipe(z.number().int().nonnegative().safe())
+const id = positiveLongIdSchema
+const count = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative().safe())
 const instant = z.iso.datetime({ offset: true })
 const text = z.string()
-const groupIdPattern = /^[1-9]\d{0,15}$/
 
 // Strict objects: an undocumented field (for example a user ID or personal account) rejects the whole response.
 const personRef = z.strictObject({ username: text, displayName: text.nullable() })
@@ -116,13 +116,15 @@ export const groupCategoryPageSchema = pageOf(groupCategorySchema)
 const categoryChangeSchema = z.strictObject({ category: groupCategorySchema, groupRevision: count })
 
 function groupPath(groupId) {
-  if (!groupIdPattern.test(String(groupId))) throw new Error('Invalid group.')
-  return `/groups/${groupId}`
+  const id = positiveLongId(groupId)
+  if (!id) throw new Error('Invalid group.')
+  return `/groups/${id}`
 }
 
 function requireId(value) {
-  if (!/^[1-9]\d{0,17}$/.test(String(value))) throw new Error('Invalid identifier.')
-  return value
+  const id = positiveLongId(value)
+  if (!id) throw new Error('Invalid identifier.')
+  return id
 }
 
 function writeOptions(key) {
@@ -137,7 +139,20 @@ const exact = (value) => new LosslessNumber(String(value))
  * strings). Only documented fields are sent; business bodies never carry a split.
  */
 export function groupExpenseBody(payload) {
-  return stringify(versionBody(payload, { expectedGroupRevision: exact(payload.expectedGroupRevision) }))
+  const body = versionBody(payload, { expectedGroupRevision: exact(payload.expectedGroupRevision) })
+  if (payload.myPersonalPosting) {
+    const posting = payload.myPersonalPosting
+    body.myPersonalPosting = {
+      ...(posting.moneyAccountId != null && { moneyAccountId: exact(posting.moneyAccountId) }),
+      ...(posting.expenseCategoryId != null && { expenseCategoryId: exact(posting.expenseCategoryId) }),
+      partyMappings: posting.partyMappings.map((mapping) => ({
+        partyKind: mapping.partyKind,
+        ...(mapping.membershipId != null && { membershipId: exact(requireId(mapping.membershipId)) }),
+        personAccountId: exact(mapping.personAccountId),
+      })),
+    }
+  }
+  return stringify(body)
 }
 
 function versionBody(payload, body) {
@@ -147,7 +162,7 @@ function versionBody(payload, body) {
     body.split = {
       method: payload.split.method,
       participants: payload.split.participants.map((item) => ({
-        membershipId: exact(item.membershipId),
+        membershipId: exact(requireId(item.membershipId)),
         ...(item.amount != null && { amount: exact(item.amount) }),
         ...(item.percentage != null && { percentage: exact(item.percentage) }),
       })),
@@ -175,8 +190,8 @@ export const getGroupExpense = (groupId, expenseId, { signal } = {}) =>
 export const getGroupBalances = (groupId, { page = 0, size = 20, signal } = {}) =>
   get(balancesSchema, `${groupPath(groupId)}/balances`, { page, size }, signal)
 export const listGroupPositions = (groupId, { params, signal } = {}) => get(positionPageSchema, `${groupPath(groupId)}/positions`, params, signal)
-export const listGroupCategories = (groupId, { status = 'ACTIVE', page = 0, size = 100, signal } = {}) =>
-  get(groupCategoryPageSchema, `${groupPath(groupId)}/categories`, { ...(status && { status }), page, size }, signal)
+export const listGroupCategories = (groupId, { status = 'ACTIVE', search, page = 0, size = 100, signal } = {}) =>
+  get(groupCategoryPageSchema, `${groupPath(groupId)}/categories`, { ...(status && { status }), ...(search && { search }), page, size }, signal)
 
 /** Owner/admin only. Bumps the group revision, which the response reports. */
 export async function createGroupCategory(groupId, { expectedGroupRevision, name }) {

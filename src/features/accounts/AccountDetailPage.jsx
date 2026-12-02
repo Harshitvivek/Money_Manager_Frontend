@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { getAccount, getAccountBalance, getAccountStatement } from '../../api/account.api.js'
+import { getAccount, getAccountBalance } from '../../api/account.api.js'
 import Badge from '../../components/common/Badge.jsx'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
@@ -25,8 +25,6 @@ function AccountDetailPage() {
   const operation = useTransactionOperation()
   const account = useQuery({ queryKey: accountKeys.detail(id), queryFn: ({ signal }) => getAccount(id, { signal }), retry: 1 })
   const balance = useQuery({ queryKey: accountKeys.balance(id), queryFn: ({ signal }) => getAccountBalance(id, { signal }), retry: 1 })
-  const statement = useQuery({ queryKey: accountKeys.statement(id), queryFn: ({ signal }) => getAccountStatement(id, { signal }), retry: 1 })
-  const entryKinds = useMemo(() => new Map((statement.data?.transactions || []).map((entry) => [entry.entryId, entry.entryKind])), [statement.data])
 
   return <div className="space-y-6">
     <Link to="/accounts" className="inline-block text-sm font-semibold text-brand hover:text-brand-dark">← Back to accounts</Link>
@@ -51,7 +49,7 @@ function AccountDetailPage() {
         <TransactionForm key={data.id} account={data} onClose={() => setCreating(false)} onSubmit={operation.run} />}
       {confirming && <AccountStatusDialog account={data} onClose={() => setConfirming(false)} />}
     </>}</DashboardResult>
-    <AccountActivity accountId={id} accountGroup={account.data?.accountGroup} entryKinds={entryKinds} />
+    <AccountActivity accountId={id} accountGroup={account.data?.accountGroup} />
   </div>
 }
 

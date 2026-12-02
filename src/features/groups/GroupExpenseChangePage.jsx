@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
@@ -12,13 +12,13 @@ import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import Textarea from '../../components/common/Textarea.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import PendingTransaction from '../transactions/PendingTransaction.jsx'
 import useTransactionOperation from '../transactions/useTransactionOperation.js'
 import { CategoryField, ParticipantPicker } from './GroupExpenseFields.jsx'
 import { BalanceText, ObligationChanges, VersionSummary } from './GroupExpenseHistory.jsx'
 import {
-  correctionMembers, correctionPayload, expenseFormSchema, formFromExpense, mapExpenseFieldErrors, mergeParticipants,
+  correctionMembers, correctionPayload, expenseFormSchema, formFromExpense, mapExpenseFieldErrors,
   previewPayload, reasonSchema, reversalPayload,
 } from './groupExpenseForm.js'
 import { owesBack } from './groupExpenseFormat.js'
@@ -26,7 +26,6 @@ import { canChangeExpense, groupExpenseQueries } from './groupExpenseQueries.js'
 import { groupErrorMessage, groupQueries, isStale, parseGroupId } from './groupRules.js'
 import { useDebounced } from './useDebounced.js'
 
-const expenseIdPattern = /^[1-9]\d{0,17}$/
 const noMembers = []
 const conflictCodes = new Set(['REVISION_CONFLICT', 'GROUP_EXPENSE_REVERSED', 'GROUP_WRITE_CONFLICT'])
 
@@ -87,29 +86,17 @@ function ReasonField({ value, onChange, error }) {
     onChange={(event) => onChange(event.target.value)} error={error} className="min-h-20" />
 }
 
-function CorrectionForm({ userId, group, expense, members, categories, operation, onFailure }) {
+function CorrectionForm({ userId, group, expense, members, operation, onFailure }) {
   const navigate = useNavigate()
   const me = group.myMembership
   const business = expense.expenseKind === 'BUSINESS'
   const [defaults] = useState(() => formFromExpense(expense, members))
   const form = useForm({ resolver: zodResolver(expenseFormSchema), defaultValues: defaults })
-  const { control, register, handleSubmit, setError, setValue, getValues, formState: { errors, isDirty } } = form
+  const { control, register, handleSubmit, setError, setValue, formState: { errors, isDirty } } = form
   const values = useWatch({ control })
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState(null)
-  const [notice, setNotice] = useState(null)
-  const [seenMembers, setSeenMembers] = useState(members)
   const lock = useRef(false)
-
-  if (seenMembers !== members) {
-    setSeenMembers(members)
-    const { dropped } = mergeParticipants(getValues('participants'), members)
-    if (dropped.length > 0) setNotice(`${dropped.length} selected member${dropped.length === 1 ? ' is' : 's are'} no longer available and ${dropped.length === 1 ? 'was' : 'were'} removed from the split. Review the shares.`)
-  }
-  useEffect(() => {
-    if (business) return
-    setValue('participants', mergeParticipants(getValues('participants'), members).participants)
-  }, [business, members, getValues, setValue])
 
   const revisions = { groupRevision: group.revision, expenseRevision: expense.revision }
   const local = previewPayload({ ...values, participants: values.participants ?? [] }, group.revision)
@@ -149,7 +136,6 @@ function CorrectionForm({ userId, group, expense, members, categories, operation
 
   return <form data-financial-form="true" data-dirty={isDirty || reason.length > 0} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]" noValidate onSubmit={(event) => void handleSubmit(submit)(event)}>
     <Card className="space-y-4 p-5 sm:p-6">
-      {notice && <p role="status" className="rounded-xl bg-canvas p-3 text-sm text-ink">{notice}</p>}
       <p className="rounded-xl bg-canvas p-3 text-sm text-ink">
         You are correcting revision {expense.revision}. Enter the complete corrected expense. The current version stays in the
         history, and only the differences in what people owe are appended. {business ? 'You remain the claimant.' : 'You remain the payer.'}
@@ -157,10 +143,11 @@ function CorrectionForm({ userId, group, expense, members, categories, operation
       <Input label="Amount (INR)" inputMode="decimal" required autoComplete="off" {...register('amount')} error={errors.amount?.message} />
       <Input label="Date" type="date" required {...register('transactionDate')} error={errors.transactionDate?.message} />
       <Textarea label="Description" required maxLength={500} {...register('description')} error={errors.description?.message} className="min-h-20" />
-      <CategoryField group={group} categories={categories} register={register} error={errors.groupCategoryId?.message}
-        onCreated={(id) => setValue('groupCategoryId', id, { shouldValidate: true })} />
+      <CategoryField userId={userId} group={group} value={values.groupCategoryId} selectedOption={expense.groupCategory}
+        error={errors.groupCategoryId?.message}
+        onChange={(id) => setValue('groupCategoryId', id, { shouldValidate: true, shouldDirty: true })} />
       {!business && <ParticipantPicker form={form} values={{ ...values, participants: values.participants ?? [] }} members={members} me={me}
-        error={errors.split?.message} note="Members who have left can stay in or be dropped from this expense, but cannot be added." />}
+        userId={userId} groupId={group.id} error={errors.split?.message} note="Members who have left can stay in or be dropped from this expense, but cannot be added." />}
       <ReasonField value={reason} onChange={setReason} error={reasonError} />
     </Card>
     <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
@@ -249,7 +236,7 @@ function denial(group, expense, capabilities) {
 function ChangeExpense({ userId, groupId, expenseId, mode }) {
   const group = useQuery(groupQueries.detail(userId, groupId))
   const expense = useQuery(groupExpenseQueries.detail(userId, groupId, expenseId))
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const operation = useTransactionOperation()
   const [message, setMessage] = useState(null)
   const correcting = mode === 'correct'
@@ -259,12 +246,6 @@ function ChangeExpense({ userId, groupId, expenseId, mode }) {
   const categories = useQuery({ ...groupExpenseQueries.categories(userId, groupId), enabled: correcting && allowed })
   const allMembers = useMemo(() => (members.data && expense.data ? correctionMembers(members.data.items, expense.data) : noMembers),
     [members.data, expense.data])
-  // The current category stays selectable even if it was deactivated since; the server allows keeping it.
-  const categoryOptions = useMemo(() => {
-    if (!categories.data || !expense.data?.groupCategory) return categories.data
-    if (categories.data.items.some((item) => String(item.id) === String(expense.data.groupCategory.id))) return categories.data
-    return { ...categories.data, items: [...categories.data.items, expense.data.groupCategory] }
-  }, [categories.data, expense.data])
 
   const title = correcting ? 'Correct expense' : 'Reverse expense'
   const header = <PageHeader eyebrow={group.data ? <Link to={`/groups/${groupId}`} className="hover:text-ink">{group.data.name}</Link> : 'Groups'} title={title} />
@@ -291,7 +272,7 @@ function ChangeExpense({ userId, groupId, expenseId, mode }) {
           action={<Button variant="secondary" onClick={() => { void members.refetch(); void categories.refetch() }}>Retry</Button>} /></Card>
           : correcting
             ? <CorrectionForm key={formKey} userId={userId} group={group.data} expense={expense.data} members={shared ? allMembers : noMembers}
-              categories={categoryOptions} operation={operation} onFailure={onFailure} />
+              operation={operation} onFailure={onFailure} />
             : <ReversalForm key={formKey} userId={userId} group={group.data} expense={expense.data} operation={operation} onFailure={onFailure} />}
   </div>
 }
@@ -300,7 +281,7 @@ function GroupExpenseChangePage({ mode }) {
   const { groupId, expenseId } = useParams()
   const userId = useAuthStore((state) => state.user?.id)
   const id = parseGroupId(groupId)
-  if (id === null || !expenseIdPattern.test(expenseId ?? '')) {
+  if (id === null || parseGroupId(expenseId) === null) {
     return <div className="space-y-6"><PageHeader title={mode === 'correct' ? 'Correct expense' : 'Reverse expense'} />
       <Unavailable description="This expense does not exist or you cannot see it." /></div>
   }

@@ -208,7 +208,7 @@ test('capabilities fail closed when the backend does not advertise new features'
   const old = apiClient.defaults.adapter
   apiClient.defaults.adapter = async (config) => { throw new axios.AxiosError('Not found', 'ERR_BAD_REQUEST', config, null, { status: 404, data: '{"success":false,"message":"Not found","errorCode":"NOT_FOUND","errors":null}', config }) }
   try {
-    assert.deepEqual(await capabilitiesOptions().queryFn({ signal: undefined }), { financialContract: 0, personalExpenseOperations: false, personalDebtPayments: false })
+    await assert.rejects(capabilitiesOptions().queryFn({ signal: undefined }), (error) => error.status === 404)
   } finally { apiClient.defaults.adapter = old }
 })
 

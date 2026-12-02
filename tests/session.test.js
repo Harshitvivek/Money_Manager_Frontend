@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import axios from 'axios'
 import { apiClient } from '../src/api/client.js'
+import { capabilitiesOptions } from '../src/features/personal/personalQueries.js'
 import { initializeSession, login, logout, logoutAll } from '../src/features/auth/session.js'
 import { useAuthStore } from '../src/store/auth.store.js'
 
@@ -79,6 +80,15 @@ test('authentication lifecycle and refresh coordination', async (t) => {
       profileCalls += 1
       if (forceProfileUnauthorized || config.headers.get('Authorization') !== `Bearer ${activeToken}`) return unauthorized()
       return success({ id: 1, displayName: 'Test' })
+    }
+    if (config.url === '/capabilities') {
+      if (config.headers.get('Authorization') !== `Bearer ${activeToken}`) {
+        throw new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', config, null, {
+          status: 401, data: '{"success":false,"message":"Unauthorized","errorCode":"UNAUTHORIZED","errors":null}', config,
+        })
+      }
+      return { data: '{"success":true,"data":{"financialContract":2,"personalExpenseOperations":true,"personalDebtPayments":true,"groupIdentity":true}}',
+        status: 200, config, headers: {} }
     }
     if (config.url.startsWith('/protected')) {
       if (config.url === '/protected/always-unauthorized') return unauthorized()
@@ -244,6 +254,21 @@ test('authentication lifecycle and refresh coordination', async (t) => {
     await assert.rejects(apiClient.get('/protected/always-unauthorized'), (error) => error.status === 401)
     assert.equal(refreshCalls - before, 1)
     assert.equal(useAuthStore.getState().isAuthenticated, false)
+  })
+
+  await t.test('capability reads preserve refresh and expired-session handling', async () => {
+    await login({ mobileNumber: 'test-mobile', password: 'test-password' })
+    refreshMode = 'success'
+    activeToken = nextToken
+    const before = refreshCalls
+    assert.equal((await capabilitiesOptions().queryFn({})).groupIdentity, true)
+    assert.equal(refreshCalls, before + 1)
+    await login({ mobileNumber: 'test-mobile', password: 'test-password' })
+    activeToken = nextToken
+    refreshMode = 'invalid'
+    await assert.rejects(capabilitiesOptions().queryFn({}), (error) => error.status === 401)
+    assert.equal(useAuthStore.getState().isAuthenticated, false)
+    assert.equal(useAuthStore.getState().accessToken, null)
   })
 
   await t.test('cancelled requests and off-origin URLs do not leak credentials', async () => {

@@ -4,17 +4,55 @@ import axios from 'axios'
 import { apiClient } from '../src/api/client.js'
 import {
   groupProjectionBody, listGroupProjections, previewGroupExpenseProjection, previewGroupSettlementProjection,
-  writeGroupProjection,
+  previewGroupDraftProjection, previewGroupCompensationProjection, writeGroupProjection, getProjectionSettlementSource,
 } from '../src/api/groupProjection.api.js'
 import { capabilitiesSchema } from '../src/api/financialSchemas.js'
 import { executeTransaction, readPendingOperation } from '../src/features/transactions/pendingOperation.js'
 import { invalidateOperationEffects } from '../src/features/transactions/transactionQueries.js'
+import { groupProjectionQueries } from '../src/features/groups/groupProjectionQueries.js'
 import { useAuthStore } from '../src/store/auth.store.js'
 
 const preview = (sourceKind, sourceId, sourceRevision) => ({
   sourceKind, sourceId, sourceRevision, mode: sourceKind === 'EXPENSE' ? 'PAYER_LINKED' : 'SETTLEMENT',
   expenseAmount: sourceKind === 'EXPENSE' ? '400.00' : '0.00', moneyChange: '-1000.00',
   privateEffects: [{ accountId: 31, change: '600.00' }], notices: ['Private books only'],
+})
+
+test('old receipt source lookup is owner-scoped and direct, with exact identifiers', async () => {
+  const old = apiClient.defaults.adapter
+  const requests = []
+  apiClient.defaults.adapter = async (config) => {
+    requests.push(config)
+    return ok(config, '{"groupId":3,"settlementId":9007199254740991}')
+  }
+  try {
+    assert.deepEqual(await getProjectionSettlementSource('9007199254740990'),
+      { groupId: '3', settlementId: '9007199254740991' })
+    assert.deepEqual(requests.map((request) => request.url),
+      ['/users/me/group-projections/settlements/9007199254740990/source'])
+    await assert.rejects(getProjectionSettlementSource('9/other'), /Invalid identifier/)
+    apiClient.defaults.adapter = async (config) => ok(config, '{"groupId":3,"settlementId":4,"privateAccountId":7}')
+    await assert.rejects(getProjectionSettlementSource('9'), /unexpected|response/i)
+  } finally { apiClient.defaults.adapter = old }
+})
+
+test('backlog requests opt into labels while accepting older backend responses', async () => {
+  const old = apiClient.defaults.adapter
+  const requests = []
+  apiClient.defaults.adapter = async (config) => {
+    requests.push(config)
+    return ok(config, '{"items":[{"sourceKind":"EXPENSE","sourceId":9,"groupId":3,"acceptedSourceRevision":null,"latestSourceRevision":1,"projectionRevision":null,"state":"NOT_TRACKING","transactionIds":[],"pendingItems":[]}],"page":0,"size":20,"totalElements":1,"totalPages":1}')
+  }
+  try {
+    const result = await groupProjectionQueries.list('8', { page: 0, size: 20 }).queryFn({})
+    assert.equal(requests[0].params.includeSourceLabels, true)
+    assert.equal(result.items[0].groupName, undefined)
+    apiClient.defaults.adapter = async (config) => ok(config,
+      '{"items":[{"sourceKind":"EXPENSE","sourceId":9,"groupId":3,"acceptedSourceRevision":null,"latestSourceRevision":1,"projectionRevision":null,"state":"NOT_TRACKING","transactionIds":[],"pendingItems":[],"groupName":"Trip","sourceLabel":"Shared expense: Lunch"}],"page":0,"size":20,"totalElements":1,"totalPages":1}')
+    const labelled = await groupProjectionQueries.list('8', { page: 0, size: 20 }).queryFn({})
+    assert.equal(labelled.items[0].groupName, 'Trip')
+    assert.equal(labelled.items[0].sourceLabel, 'Shared expense: Lunch')
+  } finally { apiClient.defaults.adapter = old }
 })
 
 const ok = (config, data) => ({ status: 200, config, headers: {}, data: `{"success":true,"data":${data}}` })
@@ -160,4 +198,97 @@ test('private projection invalidation refreshes personal data only after confirm
   assert.ok(calls.some((key) => key[0] === 'transactions'))
   assert.ok(calls.some((key) => key[0] === 'reports'))
   assert.ok(calls.some((key) => key[0] === 'personal'))
+
+  calls.length = 0
+  const linked = { kind: 'group-expense-create', groupId: '3', payload: { myPersonalPosting: {} } }
+  await invalidateOperationEffects(client, 8, linked)
+  assert.ok(!calls.some((key) => key[0] === 'transactions'))
+  assert.ok(calls.some((key) => key[0] === 'group-projections'))
+  calls.length = 0
+  await invalidateOperationEffects(client, 8, linked, { projectionSucceeded: true })
+  assert.ok(calls.some((key) => key[0] === 'transactions'))
+  assert.ok(calls.some((key) => key[0] === 'group-projections'))
+})
+
+test('draft and compensation previews use strict private contracts and exact numbers', async () => {
+  const old = apiClient.defaults.adapter
+  const requests = []
+  apiClient.defaults.adapter = async (config) => {
+    requests.push(config)
+    if (config.url.includes('/draft-expenses/')) return ok(config,
+      '{"groupRevision":4,"expenseAmount":400.00,"moneyChange":-1000.00,"privateEffects":[{"accountId":9007199254740991,"change":600.00}],"notices":[]}')
+    return ok(config, '{"sourceKind":"COMPENSATION","sourceId":12,"sourceRevision":1,"mode":"COMPENSATION","expenseAmount":0.00,"moneyChange":-100.00,"privateEffects":[{"accountId":20,"change":100.00}],"notices":[]}')
+  }
+  try {
+    const draft = { expectedGroupRevision: 4, amount: '1000.00', transactionDate: '2026-01-01', description: 'Trip',
+      split: { method: 'EXACT', participants: [{ membershipId: '10', amount: '400.00' }, { membershipId: '11', amount: '600.00' }] },
+      myPersonalPosting: { moneyAccountId: '19', expenseCategoryId: '21',
+        partyMappings: [{ partyKind: 'MEMBER', membershipId: '11', personAccountId: '9007199254740991' }] } }
+    const result = await previewGroupDraftProjection('3', draft)
+    assert.equal(result.expenseAmount, '400.00')
+    assert.equal(result.privateEffects[0].accountId, '9007199254740991')
+    assert.match(requests[0].data, /"personAccountId":9007199254740991/)
+    const payload = { expectedSourceRevision: 1, expectedProjectionRevision: 0, expectedReceiptRevision: 1,
+      moneyAccountId: '19', partyMappings: [{ partyKind: 'MEMBER', membershipId: '11', personAccountId: '20' }] }
+    assert.equal((await previewGroupCompensationProjection('12', payload)).moneyChange, '-100.00')
+    assert.equal(requests[1].url, '/users/me/group-projections/settlement-compensations/12/preview')
+  } finally { apiClient.defaults.adapter = old }
+})
+
+test('linked expense and compensation retries retain original private choices in the shared recovery slot', async () => {
+  const old = apiClient.defaults.adapter
+  const localDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const storage = new Map()
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key),
+  } })
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request: async (_key, callback) => callback() } } })
+  useAuthStore.getState().setAccessToken('test-token')
+  useAuthStore.getState().setAuthenticated({ id: 8 })
+  let fail = true
+  const sent = []
+  apiClient.defaults.adapter = async (config) => {
+    sent.push({ key: config.headers.get('Idempotency-Key'), path: config.url, body: config.data })
+    if (fail) throw new axios.AxiosError('Network error', 'ERR_NETWORK', config)
+    const ack = config.url.includes('group-projections')
+      ? '{"operationId":40,"resourceType":"PERSONAL_GROUP_PROJECTION","resourceId":30,"revision":1,"receiptId":12}'
+      : '{"operationId":40,"resourceType":"GROUP_EXPENSE","resourceId":30,"revision":0,"receiptId":null}'
+    return ok(config, ack)
+  }
+  const expense = { kind: 'group-expense-create', groupId: '3', expenseKind: 'SHARED',
+    payload: { expectedGroupRevision: 4, amount: '1000.00', transactionDate: '2026-01-01', description: 'Trip',
+      split: { method: 'EXACT', participants: [{ membershipId: '10', amount: '400.00' }, { membershipId: '11', amount: '600.00' }] },
+      myPersonalPosting: { moneyAccountId: '19', expenseCategoryId: '21',
+        partyMappings: [{ partyKind: 'MEMBER', membershipId: '11', personAccountId: '20' }] } } }
+  const compensation = { kind: 'group-projection-compensation', groupId: '3', compensationId: '12',
+    payload: { expectedSourceRevision: 1, expectedProjectionRevision: 0, expectedReceiptRevision: 1,
+      moneyAccountId: '19', partyMappings: [{ partyKind: 'MEMBER', membershipId: '11', personAccountId: '20' }] } }
+  try {
+    for (const operation of [expense, compensation]) {
+      fail = true
+      await assert.rejects(executeTransaction('8', operation))
+      assert.deepEqual(readPendingOperation('8').payload, operation.payload)
+      await assert.rejects(executeTransaction('8', operation), /unresolved/)
+      fail = false
+      await executeTransaction('8')
+      assert.deepEqual(sent.at(-1), sent.at(-2))
+    }
+    assert.equal(sent.at(-1).path, '/users/me/group-projections/settlement-compensations/12/accept')
+    const legacyPayload = { ...expense.payload }
+    delete legacyPayload.myPersonalPosting
+    const legacyKey = '00000000-0000-4000-8000-000000000008'
+    storage.set('money-manager:pending-transaction:http://localhost:8080/api/v1:8', JSON.stringify({
+      ...expense, key: legacyKey, definitive: true, payload: legacyPayload,
+    }))
+    assert.equal(readPendingOperation('8').definitive, false)
+    await executeTransaction('8')
+    assert.equal(sent.at(-1).key, legacyKey)
+    assert.doesNotMatch(sent.at(-1).body, /myPersonalPosting/)
+  } finally {
+    apiClient.defaults.adapter = old
+    useAuthStore.getState().clearSession()
+    if (localDescriptor) Object.defineProperty(globalThis, 'localStorage', localDescriptor); else delete globalThis.localStorage
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor); else delete globalThis.navigator
+  }
 })

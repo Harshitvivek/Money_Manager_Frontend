@@ -9,13 +9,12 @@ import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
-import { capabilitiesOptions } from '../personal/personalQueries.js'
+import { useCapabilities } from '../personal/personalQueries.js'
 import { RevisionHistory } from './GroupExpenseHistory.jsx'
 import { expenseStatusLabels, isMe, memberLabel, splitLabels } from './groupExpenseFormat.js'
 import { canChangeExpense, groupExpenseQueries } from './groupExpenseQueries.js'
 import { groupErrorMessage, groupQueries, parseGroupId } from './groupRules.js'
 
-const expenseIdPattern = /^[1-9]\d{0,17}$/
 
 function Field({ label, children }) {
   return <div><dt className="text-xs text-muted">{label}</dt><dd className="mt-1 break-words font-medium text-ink">{children}</dd></div>
@@ -89,7 +88,7 @@ function ExpenseDetail({ userId, expense, group, capabilities }) {
 function ExpenseView({ userId, groupId, expenseId }) {
   const group = useQuery(groupQueries.detail(userId, groupId))
   const expense = useQuery(groupExpenseQueries.detail(userId, groupId, expenseId))
-  const capabilities = useQuery(capabilitiesOptions())
+  const capabilities = useCapabilities()
   const back = <Link to={`/groups/${groupId}`} className="font-semibold text-brand hover:text-brand-dark">Back to group</Link>
   return <div className="space-y-6">
     <PageHeader eyebrow={group.data ? <Link to={`/groups/${groupId}`} className="hover:text-ink">{group.data.name}</Link> : 'Groups'} title="Expense details" />
@@ -104,7 +103,7 @@ function GroupExpenseDetailPage() {
   const { groupId, expenseId } = useParams()
   const userId = useAuthStore((state) => state.user?.id)
   const id = parseGroupId(groupId)
-  if (id === null || !expenseIdPattern.test(expenseId ?? '')) {
+  if (id === null || parseGroupId(expenseId) === null) {
     return <div className="space-y-6"><PageHeader title="Expense details" />
       <Card><EmptyState icon={ReceiptText} title="Expense unavailable" description="This expense does not exist or you cannot see it." /></Card></div>
   }

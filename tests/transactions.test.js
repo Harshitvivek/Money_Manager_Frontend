@@ -4,10 +4,11 @@ import axios from 'axios'
 import { apiClient } from '../src/api/client.js'
 import { getRecentTransactions, getTransaction, listTransactions, transactionBody } from '../src/api/transaction.api.js'
 import { fixedAccountField, transactionFormSchema, transactionPayload } from '../src/features/transactions/transactionForm.js'
-import { executeTransaction, readPendingOperation } from '../src/features/transactions/pendingOperation.js'
+import { executeTransaction, readPendingOperation, resolvePendingOperation } from '../src/features/transactions/pendingOperation.js'
 import { useAuthStore } from '../src/store/auth.store.js'
 import { createAppQueryClient } from '../src/app/queryClient.js'
 import { invalidateTransactionEffects } from '../src/features/transactions/transactionQueries.js'
+import { groupTransactionSourceHref, isOrdinaryTransactionType, transactionRowInfo } from '../src/features/transactions/transactionTypes.js'
 
 const base = { type: 'EXPENSE', amount: '12.30', transactionDate: '2026-01-01', sourceAccountId: '1', destinationAccountId: '2', personAccountId: '3', categoryId: '4', dueDate: '2026-02-01', description: 'Lunch', notes: '' }
 const response = '{"id":10,"type":"EXPENSE","amount":12.30,"transactionDate":"2026-01-01","sourceAccountId":1,"destinationAccountId":null,"personAccountId":null,"categoryId":4,"dueDate":null,"description":null,"notes":null,"status":"POSTED","revision":0,"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}'
@@ -51,6 +52,39 @@ test('transaction reads preserve precision and pass server filters', async () =>
     assert.equal((await getTransaction('10')).id, '10')
     assert.equal((await getRecentTransactions()).items[0].id, '10')
     assert.equal(seen[2].url, '/transactions/recent')
+  } finally { apiClient.defaults.adapter = old }
+})
+
+test('mixed group projections retain exact IDs, source links and managed transaction boundaries', async () => {
+  const old = apiClient.defaults.adapter
+  const groupExpense = response.replace('"type":"EXPENSE"', '"type":"GROUP_EXPENSE"')
+    .replace('"categoryId":4', '"categoryId":null')
+    .replace('"updatedAt":"2026-01-01T00:00:00Z"', '"updatedAt":"2026-01-01T00:00:00Z","groupSource":{"kind":"EXPENSE","groupId":9007199254740993,"sourceId":21}')
+  const settlement = response.replace('"type":"EXPENSE"', '"type":"GROUP_SETTLEMENT"')
+    .replace('"categoryId":4', '"categoryId":null')
+    .replace('"updatedAt":"2026-01-01T00:00:00Z"', '"updatedAt":"2026-01-01T00:00:00Z","groupSource":{"kind":"SETTLEMENT","groupId":7,"sourceId":31,"settlementId":22}')
+  let bad = false
+  apiClient.defaults.adapter = async (config) => {
+    const body = bad ? response.replace('"type":"EXPENSE"', '"type":"ON_BEHALF"')
+      : config.url === '/transactions/10' ? groupExpense
+        : config.url === '/transactions/11' ? settlement
+          : `{"items":[${response},${groupExpense},${settlement}],"page":0,"size":12,"totalElements":3,"totalPages":1}`
+    return { status: 200, config, headers: {}, data: `{"success":true,"data":${body}}` }
+  }
+  try {
+    const page = await listTransactions()
+    assert.deepEqual(page.items.map((row) => row.type), ['EXPENSE', 'GROUP_EXPENSE', 'GROUP_SETTLEMENT'])
+    const expense = await getTransaction('10')
+    const payment = await getTransaction('11')
+    assert.equal(groupTransactionSourceHref(expense), '/groups/9007199254740993/expenses/21')
+    assert.equal(groupTransactionSourceHref(payment), '/groups/7/settlements/22')
+    assert.equal(transactionRowInfo(expense).label, 'Group expense projection')
+    assert.equal(transactionRowInfo(payment).label, 'Group settlement projection')
+    assert.equal(isOrdinaryTransactionType(expense.type), false)
+    assert.equal(isOrdinaryTransactionType(payment.type), false)
+    assert.equal(isOrdinaryTransactionType('EXPENSE'), true)
+    bad = true
+    await assert.rejects(getTransaction('10'), /unexpected transaction response/)
   } finally { apiClient.defaults.adapter = old }
 })
 
@@ -103,6 +137,79 @@ test('ambiguous writes persist and retry exactly, including after reload', async
     assert.equal(requests[5].key, requests[6].key)
     await assert.rejects(executeTransaction('1', { ...input, payload: { ...input.payload, amount: '99.00' } }))
     assert.notEqual(requests[6].key, requests[7].key)
+  } finally {
+    apiClient.defaults.adapter = old
+    useAuthStore.getState().clearSession()
+    if (localDescriptor) Object.defineProperty(globalThis, 'localStorage', localDescriptor); else delete globalThis.localStorage
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor); else delete globalThis.navigator
+  }
+})
+
+test('authoritative recovery preserves old pending requests until recorded or fenced', async () => {
+  const old = apiClient.defaults.adapter
+  const localDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const storage = new Map()
+  const slot = 'money-manager:pending-transaction:http://localhost:8080/api/v1:1'
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+    removeItem: (key) => storage.delete(key),
+  } })
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: { request: async (_key, callback) => callback() } } })
+  useAuthStore.getState().setAccessToken('test-token')
+  useAuthStore.getState().setAuthenticated({ id: 1 })
+  const legacy = { kind: 'create', key: '00000000-0000-4000-8000-000000000001',
+    payload: { type: 'EXPENSE', amount: '12.30', transactionDate: '2026-01-01', sourceAccountId: '1', categoryId: '4' } }
+  storage.set(slot, JSON.stringify({ ...legacy, definitive: true }))
+  const requests = []
+  let mode = 'permission'
+  apiClient.defaults.adapter = async (config) => {
+    requests.push({ key: config.headers.get('Idempotency-Key'), body: config.data, path: config.url })
+    if (mode === 'timeout') throw new axios.AxiosError('Network error', 'ERR_NETWORK', config)
+    if (mode === 'permission') throw new axios.AxiosError('Forbidden', 'ERR_BAD_REQUEST', config, null, {
+      status: 403, data: '{"success":false,"message":"Forbidden","errorCode":"GROUP_PERMISSION_DENIED"}', config,
+    })
+    if (mode === 'lock') throw new axios.AxiosError('Busy', 'ERR_BAD_REQUEST', config, null, {
+      status: 409, data: '{"success":false,"message":"Busy","errorCode":"GROUP_WRITE_CONFLICT"}', config,
+    })
+    if (config.url === '/financial-write-recovery/resolve') {
+      return { status: 200, config, headers: {}, data: `{"success":true,"data":{"outcome":"${mode}"}}` }
+    }
+    return { status: 201, config, headers: {}, data: `{"success":true,"data":${response}}` }
+  }
+  try {
+    assert.equal(readPendingOperation('1').definitive, false)
+    await assert.rejects(executeTransaction('1'), /Forbidden/)
+    assert.equal(readPendingOperation('1').definitive, false)
+    mode = 'timeout'
+    await assert.rejects(resolvePendingOperation('1'))
+    assert.equal(readPendingOperation('1').key, legacy.key)
+    mode = 'RECORDED'
+    assert.equal(await resolvePendingOperation('1'), 'RECORDED')
+    assert.equal(readPendingOperation('1').key, legacy.key)
+    mode = 'success'
+    await executeTransaction('1')
+    assert.equal(readPendingOperation('1'), null)
+    assert.deepEqual(requests[0], requests.at(-1))
+
+    storage.set(slot, JSON.stringify({ ...legacy, definitive: false }))
+    mode = 'NOT_APPLIED'
+    assert.equal(await resolvePendingOperation('1'), 'NOT_APPLIED')
+    assert.equal(readPendingOperation('1'), null)
+    mode = 'success'
+    await executeTransaction('1', { kind: legacy.kind, payload: legacy.payload })
+    assert.notEqual(requests.at(-1).key, legacy.key)
+
+    mode = 'lock'
+    await assert.rejects(executeTransaction('1', {
+      kind: 'group-settlement-respond', groupId: '1', settlementId: '5', action: 'confirm',
+      payload: { expectedRevision: 0, expectedPositionRevision: 2 },
+    }), /Busy/)
+    assert.equal(readPendingOperation('1').definitive, false)
+    mode = 'NOT_APPLIED'
+    assert.equal(await resolvePendingOperation('1'), 'NOT_APPLIED')
+    assert.equal(readPendingOperation('1'), null)
   } finally {
     apiClient.defaults.adapter = old
     useAuthStore.getState().clearSession()

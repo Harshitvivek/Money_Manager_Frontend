@@ -2,10 +2,11 @@ import { z } from 'zod'
 import { apiClient } from './client.js'
 import { financialData, parseFinancialResponse } from './financialResponse.js'
 import { isCurrencyAmount } from '../utils/currency.js'
+import { positiveLongId, positiveLongIdSchema } from '../utils/longId.js'
 
 const money = z.string().refine(isCurrencyAmount)
-const id = z.string().regex(/^\d+$/)
-const count = id.transform(Number).pipe(z.number().int().nonnegative().safe())
+const id = positiveLongIdSchema
+const count = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative().safe())
 const date = z.iso.date()
 const text = z.string()
 const nullableText = text.nullable()
@@ -48,8 +49,9 @@ export const dashboardGroupActivitySchema = z.strictObject({
 
 const config = { transformResponse: [parseFinancialResponse] }
 const groupPath = (groupId) => {
-  if (!/^[1-9]\d{0,15}$/.test(String(groupId))) throw new Error('Invalid group.')
-  return `/groups/${groupId}/reports`
+  const id = positiveLongId(groupId)
+  if (!id) throw new Error('Invalid group.')
+  return `/groups/${id}/reports`
 }
 
 async function get(path, schema, params, signal) {

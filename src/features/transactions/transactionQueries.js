@@ -32,9 +32,7 @@ export function invalidateTransactionEffects(client) {
 }
 
 /**
- * Refreshes what an operation can have changed. Group expenses and settlements only write group records (never a
- * personal ledger), so they invalidate that group's queries (expenses, settlements, details, balances, positions,
- * activity) and nothing personal.
+ * Refreshes group state independently; private queries change only after a linked write actually succeeds.
  */
 export function invalidateOperationEffects(client, userId, operation, { projectionSucceeded = false } = {}) {
   if (operation?.kind?.startsWith('group-projection-')) {
@@ -50,6 +48,11 @@ export function invalidateOperationEffects(client, userId, operation, { projecti
     return Promise.all([
       client.invalidateQueries({ queryKey: ['groups', String(userId), 'group', String(operation.groupId)] }),
       client.invalidateQueries({ queryKey: dashboardKeys.groupActivity() }),
+      ...(operation.kind === 'group-expense-create'
+        ? [client.invalidateQueries({ queryKey: ['group-projections', String(userId)] })] : []),
+      ...(projectionSucceeded ? [
+        invalidateTransactionEffects(client),
+      ] : []),
     ])
   }
   return invalidateTransactionEffects(client)

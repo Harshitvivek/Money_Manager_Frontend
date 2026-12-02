@@ -3,10 +3,12 @@ import { LosslessNumber, stringify } from 'lossless-json'
 import { apiClient } from './client.js'
 import { financialData, parseFinancialResponse } from './financialResponse.js'
 import { isCurrencyAmount } from '../utils/currency.js'
+import { groupExpenseBody } from './groupExpense.api.js'
+import { positiveLongId, positiveLongIdSchema } from '../utils/longId.js'
 
 const config = { transformResponse: [parseFinancialResponse] }
-const id = z.string().regex(/^\d+$/)
-const count = id.transform(Number).pipe(z.number().int().nonnegative().safe())
+const id = positiveLongIdSchema
+const count = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative().safe())
 const money = z.string().refine(isCurrencyAmount)
 const signedMoney = z.string().regex(/^-?(?:0|[1-9]\d{0,16})(?:\.\d{1,2})?$/)
 const itemState = z.enum(['NOT_TRACKING', 'CURRENT', 'REVIEW_REQUIRED', 'AWAITING_ACCOUNT'])
@@ -19,6 +21,7 @@ export const groupProjectionItemSchema = z.strictObject({
   sourceKind: z.enum(['EXPENSE', 'SETTLEMENT', 'COMPENSATION']), sourceId: id, groupId: id,
   acceptedSourceRevision: count.nullable(), latestSourceRevision: count.nullable(), projectionRevision: count.nullable(),
   state: itemState, transactionIds: z.array(id), pendingItems: z.array(pendingItemSchema),
+  groupName: z.string().optional(), sourceLabel: z.string().optional(),
 })
 
 export const groupProjectionPageSchema = z.strictObject({
@@ -26,8 +29,13 @@ export const groupProjectionPageSchema = z.strictObject({
 })
 
 export const groupProjectionPreviewSchema = z.strictObject({
-  sourceKind: z.enum(['EXPENSE', 'SETTLEMENT']), sourceId: id, sourceRevision: count, mode: z.string(),
+  sourceKind: z.enum(['EXPENSE', 'SETTLEMENT', 'COMPENSATION']), sourceId: id, sourceRevision: count, mode: z.string(),
   expenseAmount: money, moneyChange: signedMoney,
+  privateEffects: z.array(z.strictObject({ accountId: id, change: signedMoney })), notices: z.array(z.string()),
+})
+
+export const draftProjectionPreviewSchema = z.strictObject({
+  groupRevision: count, expenseAmount: money, moneyChange: signedMoney,
   privateEffects: z.array(z.strictObject({ accountId: id, change: signedMoney })), notices: z.array(z.string()),
 })
 
@@ -37,8 +45,9 @@ export const groupProjectionAckSchema = z.strictObject({
 })
 
 function requireId(value) {
-  if (!/^[1-9]\d{0,17}$/.test(String(value))) throw new Error('Invalid identifier.')
-  return String(value)
+  const id = positiveLongId(value)
+  if (!id) throw new Error('Invalid identifier.')
+  return id
 }
 
 const exact = (value) => new LosslessNumber(String(value))
@@ -50,7 +59,7 @@ export function groupProjectionBody(payload) {
     expectedProjectionRevision: payload.expectedProjectionRevision == null ? null : exact(payload.expectedProjectionRevision),
     partyMappings: (payload.partyMappings ?? []).map((mapping) => ({
       partyKind: mapping.partyKind,
-      ...(mapping.membershipId == null ? {} : { membershipId: exact(mapping.membershipId) }),
+      ...(mapping.membershipId == null ? {} : { membershipId: exact(requireId(mapping.membershipId)) }),
       personAccountId: exact(mapping.personAccountId),
     })),
   }
@@ -66,6 +75,12 @@ export async function listGroupProjections({ params, signal } = {}) {
   return financialData(response, groupProjectionPageSchema)
 }
 
+export async function getProjectionSettlementSource(receiptId, { signal } = {}) {
+  const response = await apiClient.get(`/users/me/group-projections/settlements/${requireId(receiptId)}/source`,
+    { ...config, signal })
+  return financialData(response, z.strictObject({ groupId: id, settlementId: id }))
+}
+
 export async function previewGroupExpenseProjection(expenseId, payload, { signal } = {}) {
   const response = await apiClient.post(`/users/me/group-projections/expenses/${requireId(expenseId)}/preview`,
     groupProjectionBody(payload), { ...config, signal })
@@ -74,6 +89,18 @@ export async function previewGroupExpenseProjection(expenseId, payload, { signal
 
 export async function previewGroupSettlementProjection(receiptId, payload, { signal } = {}) {
   const response = await apiClient.post(`/users/me/group-projections/settlements/${requireId(receiptId)}/preview`,
+    groupProjectionBody(payload), { ...config, signal })
+  return financialData(response, groupProjectionPreviewSchema)
+}
+
+export async function previewGroupDraftProjection(groupId, payload, { signal } = {}) {
+  const response = await apiClient.post(`/users/me/group-projections/draft-expenses/${requireId(groupId)}/preview`,
+    groupExpenseBody(payload), { ...config, signal })
+  return financialData(response, draftProjectionPreviewSchema)
+}
+
+export async function previewGroupCompensationProjection(compensationId, payload, { signal } = {}) {
+  const response = await apiClient.post(`/users/me/group-projections/settlement-compensations/${requireId(compensationId)}/preview`,
     groupProjectionBody(payload), { ...config, signal })
   return financialData(response, groupProjectionPreviewSchema)
 }
@@ -90,6 +117,8 @@ export async function writeGroupProjection(operation) {
     path = `/users/me/group-projections/expenses/${requireId(operation.expenseId)}/accept`
   } else if (operation.kind === 'group-projection-settlement') {
     path = `/users/me/group-projections/settlements/${requireId(operation.receiptId)}/accept`
+  } else if (operation.kind === 'group-projection-compensation') {
+    path = `/users/me/group-projections/settlement-compensations/${requireId(operation.compensationId)}/accept`
   } else {
     throw new Error('Invalid group projection operation.')
   }
