@@ -29,8 +29,8 @@ function Modal({ open, onClose, title, children, footer, footerClassName = '', s
         if (event.target === event.currentTarget) onClose()
       }}
       className={sheet
-        ? 'motion-panel m-0 mt-auto max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-panel border border-line bg-white p-0 pb-[env(safe-area-inset-bottom)] text-ink shadow-panel sm:m-auto sm:w-[calc(100%-2rem)] sm:max-w-lg sm:rounded-panel'
-        : `motion-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] ${wide ? 'max-w-3xl' : 'max-w-lg'} overflow-y-auto rounded-panel border border-line bg-white p-0 text-ink shadow-panel`}
+        ? 'motion-panel m-0 mt-auto max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-panel border border-line bg-surface p-0 pb-[env(safe-area-inset-bottom)] text-ink shadow-panel sm:m-auto sm:w-[calc(100%-2rem)] sm:max-w-lg sm:rounded-panel'
+        : `motion-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] ${wide ? 'max-w-3xl' : 'max-w-lg'} overflow-y-auto rounded-panel border border-line bg-surface p-0 text-ink shadow-panel`}
     >
       <div className="flex items-center justify-between gap-4 border-b border-line px-6 py-4">
         <h2 id={titleId} className="text-lg font-semibold">{title}</h2>

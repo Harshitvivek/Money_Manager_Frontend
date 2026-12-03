@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { History } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Clock3, History, PencilLine, ReceiptText, RotateCcw, XCircle } from 'lucide-react'
 import { getMyGroupBalance, listFinancialActivity } from '../../api/groupExpense.api.js'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
@@ -9,6 +9,7 @@ import DateDisplay from '../../components/common/DateDisplay.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
+import { activityDayKey, activityTitle, relativeActivityDay } from './groupActivityFormat.js'
 import { netDirection } from './groupExpenseFormat.js'
 import { confirmedNewEntries } from './groupMotion.js'
 import { groupKeys } from './groupRules.js'
@@ -18,16 +19,11 @@ import { rememberExpenseFocus, restoreExpenseFocus } from './groupExpenseNavigat
 const feedKey = (userId, groupId) => ['group-financial-feed', String(userId), groupId]
 const storageKey = (userId, groupId) => `group-feed-position:${userId}:${groupId}`
 
-function eventText(event) {
-  const actor = event.displayName || (event.username ? `@${event.username}` : 'The system')
-  if (event.kind === 'SETTLEMENT') {
-    const action = { PENDING: 'requested a settlement', CONFIRMED: 'confirmed a settlement',
-      REJECTED: 'rejected a settlement', CANCELLED: 'withdrew a settlement', INVALIDATED: 'invalidated a settlement' }
-    return `${actor} ${action[event.status] ?? 'updated a settlement'}`
-  }
-  const noun = event.expenseKind === 'BUSINESS' ? 'work expense' : 'expense'
-  const action = { CREATED: 'added', CORRECTED: 'corrected', REVERSED: 'reversed' }[event.kind]
-  return `${actor} ${action} ${noun}`
+function eventIcon(event) {
+  if (event.kind === 'CORRECTED') return PencilLine
+  if (event.kind === 'REVERSED') return RotateCcw
+  if (event.kind !== 'SETTLEMENT') return ReceiptText
+  return { PENDING: Clock3, CONFIRMED: CheckCircle2, REJECTED: XCircle, CANCELLED: RotateCcw, INVALIDATED: AlertCircle }[event.status] ?? History
 }
 
 function BalanceSummary({ userId, group }) {
@@ -35,19 +31,21 @@ function BalanceSummary({ userId, group }) {
     queryKey: [...groupKeys.group(userId, group.id), 'my-balance'],
     queryFn: ({ signal }) => getMyGroupBalance(group.id, { signal }),
   })
-  return <Card className="p-4">
-    <p className="text-xs font-medium text-muted">Your group balance</p>
+  return <div className="rounded-panel border border-line bg-brand-soft shadow-panel">
     <DashboardResult query={query} label="your balance">{({ netOutstanding }) => {
       const { sign, amount } = netDirection(netOutstanding)
       const direction = group.type === 'BUSINESS_EXPENSES'
         ? (sign > 0 ? 'Business owes you' : 'You owe the business')
         : (sign > 0 ? 'You get back' : 'You owe')
-      return <Link to="?tab=balances" className="mt-1 flex min-h-11 items-center gap-2 font-semibold text-brand hover:text-brand-dark">
-        {sign === 0 ? 'Settled up' : <>{direction} <DashboardAmount amount={amount} tone="neutral" /></>}
-        <span aria-hidden="true">→</span>
+      return <Link to="?tab=balances" className="flex min-h-16 items-center justify-between gap-3 rounded-panel px-4 py-3 hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand">
+        <span className="min-w-0"><span className="block text-xs font-medium text-muted">Overall balance</span>
+          <span className="block text-sm font-semibold text-ink">{sign === 0 ? 'Settled up' : direction}</span></span>
+        <span className="flex min-w-0 items-center gap-2 text-right font-semibold text-ink">
+          <span className="break-all"><DashboardAmount amount={amount} tone="neutral" /></span><span aria-hidden="true">→</span>
+        </span>
       </Link>
     }}</DashboardResult>
-  </Card>
+  </div>
 }
 
 export default function GroupFinancialActivity({ userId, group, active, openExpense }) {
@@ -101,16 +99,21 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
     <BalanceSummary userId={userId} group={group} />
     <PaymentDecisions userId={userId} group={group} shortcut active={active} />
     {hasNew && <Button variant="secondary" onClick={() => void jump()}>New activity · jump to latest</Button>}
-    <Card>
-      <div className="border-b border-line px-5 py-4"><h2 className="font-semibold">Financial activity</h2></div>
+    <section aria-labelledby="group-financial-activity" className="space-y-3">
+      <h2 id="group-financial-activity" className="font-semibold">Financial activity</h2>
       <DashboardResult query={feed} label="financial activity">{() => events.length === 0
-        ? <EmptyState icon={History} title="No financial activity yet" description="Expenses and settlements will appear here." />
-        : <ol>{events.map((event, index) => {
-          const eventDate = event.createdAt.slice(0, 10)
-          const separator = index === 0 || eventDate !== events[index - 1].createdAt.slice(0, 10)
+        ? <Card><EmptyState icon={History} title="No financial activity yet" description="Expenses and settlements will appear here." /></Card>
+        : <ol className="space-y-3">{events.map((event, index) => {
+          const eventDate = activityDayKey(event.createdAt)
+          const separator = index === 0 || eventDate !== activityDayKey(events[index - 1].createdAt)
           const target = event.kind === 'SETTLEMENT' ? 'settlements' : 'expenses'
+          const Icon = eventIcon(event)
+          const actor = event.displayName || (event.username ? `@${event.username}` : 'The system')
+          const relative = relativeActivityDay(event.createdAt)
           return <li key={`${event.source}:${event.id}`}>
-            {separator && <div className="bg-canvas px-5 py-2 text-xs font-semibold text-muted"><DateDisplay value={eventDate} /></div>}
+            {separator && <div className="mb-2 pt-1 text-xs font-semibold text-muted">
+              {relative ? <time dateTime={event.createdAt}>{relative}</time> : <DateDisplay value={event.createdAt} />}
+            </div>}
             <Link to={`/groups/${group.id}/${target}/${event.resourceId}`} state={{ groupReturn: '?tab=activity' }}
               onClick={(click) => {
                 if (target !== 'expenses' || !openExpense?.(click, event.resourceId)) {
@@ -118,26 +121,32 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
                   if (target === 'expenses') rememberExpenseFocus(userId, group.id, 'activity', event.resourceId)
                 }
               }}
-              className="flex min-h-16 items-center justify-between gap-3 border-b border-line px-5 py-3 hover:bg-canvas">
+              className="flex min-h-16 items-center gap-3 rounded-panel border border-line bg-white px-4 py-3 shadow-panel hover:bg-canvas">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                <Icon size={20} aria-hidden="true" />
+              </span>
               <span className="block min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">
+                <span className="block break-words text-sm font-semibold text-ink">
                   <span className={animated.includes(`${event.source}:${event.id}`) ? 'motion-feed-entry' : ''}
                     onAnimationEnd={() => setAnimated((current) => current.filter((entry) => entry !== `${event.source}:${event.id}`))}>
-                    {eventText(event)}
+                    {activityTitle(event)}
                   </span>
                 </span>
-                <span className="block truncate text-xs text-muted">{event.description || event.status}
-                  {event.myShare != null && <> · Your share <DashboardAmount amount={event.myShare} tone="neutral" /></>}</span></span>
-              <span className="shrink-0 text-right text-sm font-semibold">
+                <span className="block break-words text-xs text-muted">{actor}
+                  {event.kind === 'CREATED' && <> · {event.expenseKind === 'BUSINESS' ? 'Work expense' : 'Expense'} posted</>}
+                  {event.kind !== 'CREATED' && event.description && <> · {event.description}</>}
+                  {event.myShare != null && <> · Your share <DashboardAmount amount={event.myShare} tone="neutral" /></>}
+                </span></span>
+              <span className="max-w-[45%] shrink-0 break-all text-right text-sm font-semibold">
                 {event.amount != null && <DashboardAmount amount={event.amount} tone="neutral" />}
               </span>
             </Link>
           </li>
         })}</ol>}
       </DashboardResult>
-      {feed.hasNextPage && <div className="p-4"><Button variant="secondary" disabled={feed.isFetchingNextPage}
+      {feed.hasNextPage && <div><Button variant="secondary" disabled={feed.isFetchingNextPage}
         onClick={() => void feed.fetchNextPage()}>{feed.isFetchingNextPage ? 'Loading…' : 'Load older activity'}</Button></div>}
-      {feed.isFetchNextPageError && <p role="alert" className="px-5 pb-4 text-sm text-negative">Could not load older activity. Try again.</p>}
-    </Card>
+      {feed.isFetchNextPageError && <p role="alert" className="text-sm text-negative">Could not load older activity. Try again.</p>}
+    </section>
   </div>
 }

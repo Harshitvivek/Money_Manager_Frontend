@@ -130,7 +130,7 @@ function CreateGroupDialog({ userId, open, onClose }) {
         <div className="mt-2 grid gap-3">
           {Object.entries(groupTypeInfo).map(([value, info]) => <label key={value}
             className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${type === value ? 'border-brand bg-brand-soft' : 'border-line'}`}>
-            <input type="radio" value={value} className="mt-1" {...register('type')} />
+            <input type="radio" value={value} className="mt-1 accent-brand" {...register('type')} />
             <span><span className="block font-semibold text-ink">{info.label}</span>
               <span className="block text-sm text-muted">{info.description}</span></span>
           </label>)}

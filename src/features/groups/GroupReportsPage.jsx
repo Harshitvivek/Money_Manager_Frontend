@@ -120,7 +120,7 @@ function CategoryPanel({ query }) {
             <td className="p-3 text-right">{row.expenseCount}</td>
           </tr>)}</tbody>
         </Table></div>
-        <ReportChart items={data.categories.map((row) => ({ name: row.categoryName ?? 'Uncategorised', raw: row.totalExpense, color: '#167557' }))} />
+        <ReportChart items={data.categories.map((row) => ({ name: row.categoryName ?? 'Uncategorised', raw: row.totalExpense, color: 'var(--color-brand)' }))} />
       </div>}
     </DashboardResult>
   </Card>

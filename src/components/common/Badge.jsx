@@ -7,7 +7,7 @@ const variants = {
 }
 
 function Badge({ children, variant = 'neutral', className, ...props }) {
-  return <span className={cx('inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium', variants[variant], className)} {...props}>{children}</span>
+  return <span data-variant={variant} className={cx('inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium', variants[variant], className)} {...props}>{children}</span>
 }
 
 export default Badge

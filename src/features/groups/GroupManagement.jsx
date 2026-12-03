@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link2, MailPlus, UsersRound } from 'lucide-react'
+import { ChevronDown, Link2, MailPlus, UsersRound } from 'lucide-react'
 import {
   changeMemberRole, createInviteLink, inviteMember, lookupGroupUser, removeMember, revokeInvitation, revokeInviteLink,
   rotateInviteLink, transferOwnership,
@@ -83,22 +83,36 @@ export function MembersPanel({ userId, group, writable }) {
       ? <EmptyState icon={UsersRound} title="No matching members"
         description="Try another search or membership status." />
       : <>
-        <ul className="divide-y divide-line">{data.items.map((member) => <li key={member.id}
-          className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
-          <div className="min-w-0">
-            <p className="truncate font-semibold text-ink">{member.displayName ?? `@${member.username}`}
-              {member.id === me.id && <span className="font-normal text-muted"> (you)</span>}</p>
-            <p className="text-sm text-muted">@{member.username} · {member.status === 'ACTIVE'
-              ? <>joined <DateDisplay value={member.joinedAt} /></>
-              : <>{member.status === 'LEFT' ? 'left' : 'removed'} <DateDisplay value={member.leftAt} /></>}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={member.role === 'MEMBER' ? 'neutral' : 'positive'}>{roleLabels[member.role]}</Badge>
-            <Badge>{membershipStatusLabels[member.status]}</Badge>
-            {controls(member).map((kind) => <Button key={kind} variant={memberActions[kind].destructive ? 'ghost' : 'secondary'}
-              onClick={() => setPending({ kind, member })}>{memberActions[kind].title}</Button>)}
-          </div>
-        </li>)}</ul>
+        <ul className="divide-y divide-line">{data.items.map((member) => {
+          const actions = controls(member)
+          return <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold text-ink">{member.displayName ?? `@${member.username}`}
+                {member.id === me.id && <span className="font-normal text-muted"> (you)</span>}</p>
+              <p className="text-sm text-muted">@{member.username} · {member.status === 'ACTIVE'
+                ? <>joined <DateDisplay value={member.joinedAt} /></>
+                : <>{member.status === 'LEFT' ? 'left' : 'removed'} <DateDisplay value={member.leftAt} /></>}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={member.role === 'MEMBER' ? 'neutral' : 'positive'}>{roleLabels[member.role]}</Badge>
+              <Badge>{membershipStatusLabels[member.status]}</Badge>
+              {actions.length > 0 && <details onKeyDown={(event) => {
+                if (event.key === 'Escape' && event.currentTarget.open) {
+                  event.preventDefault()
+                  event.currentTarget.open = false
+                  event.currentTarget.querySelector('summary')?.focus()
+                }
+              }}>
+                <summary aria-label={`Manage ${name(member)}`} className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink hover:bg-canvas [&::-webkit-details-marker]:hidden">
+                  Manage <ChevronDown size={16} aria-hidden="true" />
+                </summary>
+                <div className="flex flex-wrap gap-2 pt-2">{actions.map((kind) =>
+                  <Button key={kind} variant={memberActions[kind].destructive ? 'ghost' : 'secondary'}
+                    onClick={() => setPending({ kind, member })}>{memberActions[kind].title}</Button>)}</div>
+              </details>}
+            </div>
+          </li>
+        })}</ul>
         <PageControls data={data} page={page} onPageChange={setPage} />
       </>}
     </DashboardResult>

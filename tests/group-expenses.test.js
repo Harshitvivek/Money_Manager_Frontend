@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import process from 'node:process'
 import axios from 'axios'
 import { apiClient } from '../src/api/client.js'
 import { capabilitiesSchema } from '../src/api/financialSchemas.js'
@@ -11,6 +12,7 @@ import {
   correctionMembers, correctionPayload, emptyExpenseForm, expenseFormSchema, expensePayload, formFromExpense, mapExpenseFieldErrors,
   mergeParticipants, previewPayload, reasonSchema, reversalPayload, splitProgress,
 } from '../src/features/groups/groupExpenseForm.js'
+import { activityDayKey, activityTitle, relativeActivityDay } from '../src/features/groups/groupActivityFormat.js'
 import { netDirection, owesBack, owesPhrase, partyLabel } from '../src/features/groups/groupExpenseFormat.js'
 import { rememberExpenseFocus, restoreExpenseFocus } from '../src/features/groups/groupExpenseNavigation.js'
 import { canChangeExpense, expenseKindOf, expensePostingEnabled, groupExpenseQueries } from '../src/features/groups/groupExpenseQueries.js'
@@ -19,6 +21,32 @@ import { groupErrorMessage } from '../src/features/groups/groupRules.js'
 import { executeTransaction, readPendingOperation, resolvePendingOperation } from '../src/features/transactions/pendingOperation.js'
 import { invalidateOperationEffects } from '../src/features/transactions/transactionQueries.js'
 import { useAuthStore } from '../src/store/auth.store.js'
+
+test('activity dates use the local calendar across midnight and daylight saving', () => {
+  const previous = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  try {
+    const now = new Date('2026-03-08T06:30:00Z')
+    assert.equal(activityDayKey('2026-03-08T04:30:00Z'), '2026-03-07')
+    assert.equal(relativeActivityDay('2026-03-08T04:30:00Z', now), 'Yesterday')
+    assert.equal(relativeActivityDay('2026-03-08T05:30:00Z', now), 'Today')
+    assert.equal(relativeActivityDay('2026-03-06T15:00:00Z', now), null)
+    assert.equal(relativeActivityDay('2026-03-08T04:30:00Z', new Date('2026-03-09T03:30:00Z')), 'Yesterday')
+  } finally {
+    if (previous === undefined) delete process.env.TZ
+    else process.env.TZ = previous
+  }
+})
+
+test('activity titles distinguish expense changes and settlement states', () => {
+  assert.equal(activityTitle({ kind: 'CREATED', expenseKind: 'SHARED', description: 'Dinner' }), 'Dinner')
+  assert.equal(activityTitle({ kind: 'CORRECTED', expenseKind: 'SHARED' }), 'Expense corrected')
+  assert.equal(activityTitle({ kind: 'REVERSED', expenseKind: 'BUSINESS' }), 'Work expense reversed')
+  assert.equal(activityTitle({ kind: 'SETTLEMENT', status: 'PENDING' }), 'Settlement requested')
+  assert.equal(activityTitle({ kind: 'SETTLEMENT', status: 'CONFIRMED' }), 'Settlement confirmed')
+  assert.equal(activityTitle({ kind: 'SETTLEMENT', status: 'REJECTED' }), 'Settlement rejected')
+  assert.equal(activityTitle({ kind: 'SETTLEMENT', status: 'NEW_STATE' }), 'Settlement updated')
+})
 
 const members = [{ id: 11, username: 'asha' }, { id: 12, username: 'ravi' }, { id: 13, username: 'meera' }]
 const shared = (overrides = {}) => ({

@@ -9,7 +9,9 @@ import Sidebar from './Sidebar.jsx'
 function AppLayout() {
   const [navigationOpen, setNavigationOpen] = useState(false)
   const { pathname } = useLocation()
+  const groups = pathname === '/groups' || pathname.startsWith('/groups/')
   const groupWorkspace = /^\/groups\/[1-9]\d*(?:\/|$)/.test(pathname)
+  const groupDetail = /^\/groups\/[1-9]\d*\/?$/.test(pathname)
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
     historyAction !== 'REPLACE' && !(historyAction === 'PUSH' && nextLocation.state?.financialWriteCompleted === true)
     && currentLocation.pathname !== nextLocation.pathname
@@ -33,15 +35,15 @@ function AppLayout() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className={`min-h-screen bg-canvas ${groups ? 'groups-theme' : ''}`}>
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-20 border-r border-line bg-white md:block lg:w-64">
         <div className="h-full lg:hidden"><Sidebar compact /></div>
         <div className="hidden h-full lg:block"><Sidebar /></div>
       </aside>
       <MobileNavigation open={navigationOpen} onOpen={() => setNavigationOpen(true)} onClose={() => setNavigationOpen(false)} groupWorkspace={groupWorkspace} />
       <div className="min-h-screen md:pl-20 lg:pl-64">
-        <Header />
-        <MainContent bottomNavigation={!groupWorkspace} />
+        <Header compactGroupDetail={groupDetail} />
+        <MainContent bottomNavigation={!groupWorkspace} groupDetail={groupDetail} />
       </div>
     </div>
   )

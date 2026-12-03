@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Archive, History, MoreHorizontal, UsersRound } from 'lucide-react'
+import { Archive, ArrowLeft, Briefcase, History, MoreHorizontal, UsersRound } from 'lucide-react'
 import { archiveGroup, leaveGroup, restoreGroup } from '../../api/groupMembership.api.js'
 import Badge from '../../components/common/Badge.jsx'
 import Button from '../../components/common/Button.jsx'
@@ -167,16 +167,23 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
     if (expenseId && (tab === 'activity' || tab === 'expenses')) rememberExpenseFocus(userId, group.id, tab, expenseId)
   }
   const actionClass = 'flex min-h-11 flex-1 items-center justify-center rounded-xl px-3 text-sm font-semibold'
+  const expenseAction = 'border border-line bg-white text-ink hover:bg-canvas'
+  const settlementAction = settlementsOn ? 'bg-brand text-white hover:bg-brand-dark' : 'border border-line bg-white text-ink hover:bg-canvas'
   return <div className="xl:grid xl:grid-cols-[14rem_minmax(0,1fr)] xl:gap-6">
     <GroupSidebar userId={userId} groupId={group.id} />
     <div className="min-w-0 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
-      <div className="sticky top-18 z-10 -mx-5 mb-4 border-b border-line bg-white px-5 shadow-sm sm:-mx-8 sm:px-8 lg:-mx-10 lg:px-10 xl:mx-0 xl:rounded-xl xl:px-4">
-        <div className="flex min-h-12 items-center justify-between gap-3">
-          <div className="min-w-0"><Link to="/groups" className="text-xs font-medium text-brand">Groups</Link>
-            <h1 className="truncate text-base font-semibold">{group.name}</h1></div>
+      <div className="group-workspace-header sticky top-0 z-10 -mx-5 mb-4 border-b border-line bg-white px-5 shadow-sm sm:-mx-8 sm:px-8 md:top-18 lg:-mx-10 lg:px-10 xl:mx-0 xl:rounded-xl xl:px-4">
+        <div className="flex min-h-16 items-center gap-2">
+          <Link to="/groups" className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg pr-1 text-xs font-semibold text-brand hover:text-brand-dark">
+            <ArrowLeft size={17} aria-hidden="true" /> Groups
+          </Link>
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+            <Briefcase size={20} aria-hidden="true" />
+          </span>
+          <h1 title={group.name} className="group-workspace-title min-w-0 flex-1 truncate text-xl font-semibold">{group.name}</h1>
           <div className="hidden gap-2 md:flex">
-            {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} bg-brand text-white hover:bg-brand-dark`}>Add expense</Link>}
-            <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} border border-line hover:bg-canvas`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
+            {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} ${expenseAction}`}>Add expense</Link>}
+            <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} ${settlementAction}`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
           </div>
           <details className="relative" onKeyDown={(event) => {
             if (event.key === 'Escape' && event.currentTarget.open) {
@@ -196,9 +203,9 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
             </div>
           </details>
         </div>
-        <nav aria-label="Group sections" className="grid grid-cols-4">
+        <nav aria-label="Group sections" className="group-tabs mb-3 grid grid-cols-4">
           {tabs.map((name) => <Link key={name} to={`?tab=${name}`} aria-current={tab === name ? 'page' : undefined}
-            className={`motion-tab flex min-h-11 items-center justify-center border-b-2 text-xs font-semibold capitalize sm:text-sm ${tab === name ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink'}`}>{name}</Link>)}
+            className="group-tab motion-tab flex min-h-11 min-w-0 items-center justify-center rounded-full text-xs font-semibold capitalize sm:text-sm">{name}</Link>)}
         </nav>
       </div>
       <div className="space-y-4">
@@ -232,8 +239,8 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
       <ExpenseQuickDialog userId={userId} group={group} expenseId={expenseId} onClose={closeExpense}
         groupReturn={groupReturn} remember={rememberExpense} />
       <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-line bg-white px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
-        {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} bg-brand text-white hover:bg-brand-dark`}>Add expense</Link>}
-        <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} border border-line hover:bg-canvas`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
+        {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} ${expenseAction}`}>Add expense</Link>}
+        <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} ${settlementAction}`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
       </div>
     </div>
   </div>

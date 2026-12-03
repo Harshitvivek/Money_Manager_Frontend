@@ -2,7 +2,7 @@ import { cx } from './styles.js'
 
 const variants = {
   primary: 'bg-brand text-white hover:bg-brand-dark',
-  secondary: 'border border-line bg-white text-ink hover:bg-canvas',
+  secondary: 'border border-line bg-surface text-ink hover:bg-canvas',
   ghost: 'text-muted hover:bg-canvas hover:text-ink',
   danger: 'bg-negative text-white hover:bg-red-800',
 }

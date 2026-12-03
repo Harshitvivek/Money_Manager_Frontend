@@ -5,6 +5,7 @@
   --color-ink: #172b26;
   --color-muted: #63756e;
   --color-canvas: #f5f7f5;
+  --color-surface: #ffffff;
   --color-line: #e3eae5;
   --color-brand: #167557;
   --color-brand-dark: #105941;
@@ -45,6 +46,67 @@ dialog::backdrop {
   background: rgb(13 31 25 / 48%);
 }
 
+.groups-theme {
+  --color-canvas: #FBF1E6;
+  --color-surface: #FFF9F2;
+  --color-ink: #3B2018;
+  --color-muted: #70574b;
+  --color-line: #e6c6b3;
+  --color-brand: #A53F1B;
+  --color-brand-dark: #7e2e13;
+  --color-brand-soft: #F4D6C1;
+  --shadow-panel: 0 2px 8px rgb(87 42 21 / 5%), 0 12px 30px rgb(87 42 21 / 7%);
+  --group-surface: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.groups-theme :where(.bg-white) {
+  background-color: var(--group-surface);
+}
+
+.groups-theme :focus-visible {
+  outline-color: var(--color-brand);
+}
+
+.groups-theme dialog::backdrop {
+  background: rgb(59 32 24 / 48%);
+}
+
+.groups-theme [data-variant="positive"],
+.groups-theme [role="status"].bg-brand-soft {
+  background-color: #e8f4ee;
+  color: #105941;
+}
+
+.groups-theme [data-amount-tone="positive"] {
+  color: #105941;
+}
+
+.groups-theme .group-workspace-title {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.groups-theme .group-tabs {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--color-line);
+  border-radius: 9999px;
+  background: var(--color-brand-soft);
+}
+
+.groups-theme .group-tab {
+  color: var(--color-ink);
+}
+
+.groups-theme .group-tab:hover {
+  background: var(--group-surface);
+}
+
+.groups-theme .group-tab[aria-current="page"] {
+  background: var(--color-brand);
+  color: #FFF9F2;
+}
+
 .motion-feedback {
   transition: background-color var(--motion-feedback) var(--motion-ease),
     color var(--motion-feedback) var(--motion-ease),
@@ -56,7 +118,8 @@ dialog::backdrop {
 }
 
 .motion-tab {
-  transition: color var(--motion-feedback) var(--motion-ease),
+  transition: background-color var(--motion-feedback) var(--motion-ease),
+    color var(--motion-feedback) var(--motion-ease),
     border-color var(--motion-feedback) var(--motion-ease);
 }
 
