@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, History, PencilLine, ReceiptText, RotateCcw, Send, XCircle } from 'lucide-react'
@@ -11,7 +11,7 @@ import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
 import { activityDayKey, activityTitle, balanceLabel, relativeActivityDay } from './groupActivityFormat.js'
 import { netDirection } from './groupExpenseFormat.js'
-import { confirmedNewEntries } from './groupMotion.js'
+import { takeConfirmedFeed } from './groupMotion.js'
 import { groupKeys } from './groupRules.js'
 import { PaymentDecisions } from './GroupBalances.jsx'
 import { rememberExpenseFocus, restoreExpenseFocus } from './groupExpenseNavigation.js'
@@ -45,9 +45,8 @@ function BalanceSummary({ userId, group }) {
 export default function GroupFinancialActivity({ userId, group, active, openExpense }) {
   const client = useQueryClient()
   const restored = useRef(false)
-  const animationTimer = useRef(null)
-  const [animated, setAnimated] = useState([])
-  const key = feedKey(userId, group.id)
+  const rowsRef = useRef(null)
+  const key = useMemo(() => feedKey(userId, group.id), [userId, group.id])
   const feed = useInfiniteQuery({
     queryKey: key, initialPageParam: null,
     queryFn: ({ pageParam, signal }) => listFinancialActivity(group.id, { cursor: pageParam, signal }),
@@ -63,7 +62,36 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
   const newest = latest.data?.items[0]
   const first = events[0]
   const hasNew = newest && (!first || newest.id !== first.id || newest.source !== first.source)
-  useEffect(() => () => window.clearTimeout(animationTimer.current), [])
+  useEffect(() => {
+    if (!active || !feed.data || feed.isFetching || feed.isError
+        || client.getQueryState(key)?.isInvalidated) return undefined
+    const timers = new Map()
+    const tryAnimations = () => {
+      const rows = Array.from(rowsRef.current?.querySelectorAll('[data-event-key]') ?? [])
+      for (const event of feed.data.pages.flatMap((page) => page.items)) {
+        const eventKey = `${event.source}:${event.id}`
+        const row = rows.find((element) => element.dataset.eventKey === eventKey)
+        if (!row) continue
+        const rect = row.getBoundingClientRect()
+        if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) continue
+        if (!takeConfirmedFeed(userId, group.id, event, feed.dataUpdatedAt)) continue
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) continue
+        row.classList.add('motion-feed-entry')
+        timers.set(row, window.setTimeout(() => {
+          row.classList.remove('motion-feed-entry')
+          timers.delete(row)
+        }, 300))
+      }
+    }
+    tryAnimations()
+    window.addEventListener('scroll', tryAnimations, { passive: true })
+    window.addEventListener('resize', tryAnimations)
+    return () => {
+      window.removeEventListener('scroll', tryAnimations)
+      window.removeEventListener('resize', tryAnimations)
+      timers.forEach((timer, row) => { window.clearTimeout(timer); row.classList.remove('motion-feed-entry') })
+    }
+  }, [active, client, feed.data, feed.dataUpdatedAt, feed.isError, feed.isFetching, group.id, key, userId])
 
   useEffect(() => {
     if (!active || restored.current || !feed.data) return
@@ -82,11 +110,7 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
   const remember = () => sessionStorage.setItem(storageKey(userId, group.id), String(window.scrollY))
   const jump = async () => {
     await client.resetQueries({ queryKey: key, exact: true })
-    const refreshed = client.getQueryData(key)?.pages[0]?.items ?? []
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    window.clearTimeout(animationTimer.current)
-    setAnimated(reduced ? [] : confirmedNewEntries(events, refreshed))
-    animationTimer.current = window.setTimeout(() => setAnimated([]), 500)
     window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' })
   }
   return <div className="space-y-4">
@@ -97,7 +121,7 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
       <h2 id="group-financial-activity" className="sr-only">Financial activity</h2>
       <DashboardResult query={feed} label="financial activity">{() => events.length === 0
         ? <Card><EmptyState icon={History} title="No financial activity yet" description="Expenses and settlements will appear here." /></Card>
-        : <ol className="space-y-2.5">{events.map((event, index) => {
+        : <ol ref={rowsRef} className="space-y-2.5">{events.map((event, index) => {
           const eventDate = activityDayKey(event.createdAt)
           const separator = index === 0 || eventDate !== activityDayKey(events[index - 1].createdAt)
           const target = event.kind === 'SETTLEMENT' ? 'settlements' : 'expenses'
@@ -109,6 +133,7 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
               {relative ? <time dateTime={event.createdAt}>{relative}</time> : <DateDisplay value={event.createdAt} />}
             </div>}
             <Link to={`/groups/${group.id}/${target}/${event.resourceId}`} state={{ groupReturn: '?tab=activity' }}
+              data-event-key={`${event.source}:${event.id}`}
               onClick={(click) => {
                 if (target !== 'expenses' || !openExpense?.(click, event.resourceId)) {
                   remember()
@@ -121,10 +146,7 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
               </span>
               <span className="block min-w-0 flex-1">
                 <span className="group-activity-title block break-words text-base font-semibold leading-tight text-ink">
-                  <span className={animated.includes(`${event.source}:${event.id}`) ? 'motion-feed-entry' : ''}
-                    onAnimationEnd={() => setAnimated((current) => current.filter((entry) => entry !== `${event.source}:${event.id}`))}>
-                    {activityTitle(event)}
-                  </span>
+                  {activityTitle(event)}
                 </span>
                 <span className="block break-words text-[13px] leading-snug text-muted">
                   {event.kind === 'CREATED' ? (event.displayName || event.username ? `${actor} paid` : 'Payer not shown') : actor}

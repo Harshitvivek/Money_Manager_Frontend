@@ -1,18 +1,53 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { animate } from 'motion/mini'
+import { useReducedMotion } from 'motion/react'
 import { ArrowLeftRight, Ellipsis, LayoutDashboard, UsersRound, X } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar.jsx'
 
 function MobileNavigation({ open, onOpen, onClose, groupWorkspace }) {
   const dialogRef = useRef(null)
+  const panelRef = useRef(null)
+  const backdropRef = useRef(null)
+  const returnRef = useRef(null)
+  const reducedMotion = useReducedMotion()
   const { pathname } = useLocation()
   const moreActive = !['/dashboard', '/transactions', '/groups'].some((path) => pathname === path || pathname.startsWith(`${path}/`))
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
+    const panel = panelRef.current
+    const backdrop = backdropRef.current
+    if (open && !dialog.open) {
+      returnRef.current = {
+        element: document.activeElement, location: window.location.href, x: window.scrollX, y: window.scrollY,
+      }
+      panel.style.transform = 'translateX(-100%)'
+      backdrop.style.opacity = '0'
+      dialog.showModal()
+    }
+    if (!dialog.open) return undefined
+    let active = true
+    const duration = reducedMotion ? 0 : open ? 0.22 : 0.16
+    const options = { duration, ease: [0.2, 0, 0, 1] }
+    const panelAnimation = animate(panel, { transform: open ? 'translateX(0%)' : 'translateX(-100%)' }, options)
+    const backdropAnimation = animate(backdrop, { opacity: open ? 1 : 0 }, options)
+    if (!open) Promise.all([panelAnimation, backdropAnimation]).then(() => {
+      if (!active || !dialog.open) return
+      dialog.close()
+      const saved = returnRef.current
+      if (saved?.location === window.location.href) {
+        if (saved.element?.isConnected && saved.element.getClientRects().length) saved.element.focus({ preventScroll: true })
+        window.scrollTo(saved.x, saved.y)
+      }
+      returnRef.current = null
+    })
+    return () => {
+      active = false
+      panelAnimation.stop()
+      backdropAnimation.stop()
+    }
+  }, [open, reducedMotion])
 
   useEffect(() => {
     if (!open) return
@@ -49,25 +84,34 @@ function MobileNavigation({ open, onOpen, onClose, groupWorkspace }) {
         onClose()
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (event.key !== 'Tab') return
+        const elements = [...event.currentTarget.querySelectorAll('a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+          .filter((element) => element.getClientRects().length)
+        const first = elements[0]
+        const last = elements[elements.length - 1]
+        if (!first) return
+        if (event.shiftKey && (document.activeElement === first || !event.currentTarget.contains(document.activeElement))) {
           event.preventDefault()
-          onClose()
+          last.focus()
+        } else if (!event.shiftKey && (document.activeElement === last || !event.currentTarget.contains(document.activeElement))) {
+          event.preventDefault()
+          first.focus()
         }
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-      className="motion-panel fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none overflow-visible bg-white p-0 md:hidden"
+      className="mobile-navigation-dialog fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 md:hidden"
     >
-      <button
+      <div ref={backdropRef} aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-[rgb(13_31_25_/_48%)]" />
+      <div ref={panelRef} className="absolute inset-y-0 left-0 w-[min(20rem,85vw)] bg-white">
+        <button
         type="button"
         onClick={onClose}
         aria-label="Close navigation"
         className="absolute right-3 top-3 grid size-11 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink"
       >
         <X size={20} aria-hidden="true" />
-      </button>
-      <Sidebar onNavigate={onClose} more />
+        </button>
+        <Sidebar onNavigate={onClose} more />
+      </div>
     </dialog>
   </>
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ReceiptText } from 'lucide-react'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
@@ -84,7 +84,7 @@ function PreviewPanel({ query, settled, current, expectedRevision, me }) {
 }
 
 
-function ExpenseForm({ userId, group, members, memberTotal, operation, personalEnabled, postingReason, retryCapabilities }) {
+function ExpenseForm({ userId, group, members, memberTotal, operation, personalEnabled, postingReason, retryCapabilities, returnTo }) {
   const navigate = useNavigate()
   const me = group.myMembership
   const kind = expenseKindOf(group)
@@ -176,7 +176,7 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
       const payload = expensePayload(formValues, group.revision)
       if (linked) payload.myPersonalPosting = privateDraft.myPersonalPosting
       const ack = await operation.run({ kind: 'group-expense-create', groupId: String(group.id), expenseKind: kind, payload })
-      navigate(`/groups/${group.id}/expenses/${ack.resourceId}`, { replace: true })
+      navigate(`/groups/${group.id}/expenses/${ack.resourceId}`, { replace: true, state: { groupExpensePosted: true } })
     } catch (failure) {
       setReviewOpen(false)
       const fields = mapExpenseFieldErrors(failure.errors)
@@ -293,7 +293,7 @@ function ExpenseForm({ userId, group, members, memberTotal, operation, personalE
       {review}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" className="flex-1" disabled={postDisabled}>{postLabel}</Button>
-        <Link to={`/groups/${group.id}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">Cancel</Link>
+        <Link to={returnTo} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">Cancel</Link>
       </div>
     </div>
     <div className="fixed inset-x-0 z-30 border-t border-line bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-panel lg:hidden"
@@ -316,7 +316,7 @@ function Unavailable({ group, description }) {
     action={<Link to={group ? `/groups/${group.id}` : '/groups'} className="font-semibold text-brand hover:text-brand-dark">Back to group</Link>} /></Card>
 }
 
-function CreateExpense({ userId, groupId }) {
+function CreateExpense({ userId, groupId, returnTo }) {
   const navigate = useNavigate()
   const group = useQuery(groupQueries.detail(userId, groupId))
   const capabilities = useCapabilities()
@@ -327,7 +327,8 @@ function CreateExpense({ userId, groupId }) {
   const secondMembers = useQuery({ ...groupExpenseQueries.activeMembers(userId, groupId, { page: 1 }), enabled: Boolean(needsSecondPage) })
   const categories = useQuery({ ...groupExpenseQueries.categories(userId, groupId), enabled: group.data?.myMembership.status === 'ACTIVE' })
   const title = group.data?.type === 'BUSINESS_EXPENSES' ? 'Add work expense' : 'Add shared expense'
-  const header = <PageHeader eyebrow={group.data ? <Link to={`/groups/${groupId}`} className="hover:text-ink">{group.data.name}</Link> : 'Groups'} title={title} />
+  const header = <><Link to={returnTo} className="inline-flex min-h-11 items-center font-semibold text-brand md:hidden">← Back to group</Link>
+    <PageHeader eyebrow={group.data ? <Link to={returnTo} className="hover:text-ink">{group.data.name}</Link> : 'Groups'} title={title} /></>
   if (group.isPending || capabilities.isPending) return <div className="space-y-6">{header}<SkeletonLoader label="Loading group" className="h-32 w-full" /></div>
   if (group.isError && !group.data) return <div className="space-y-6">{header}<Unavailable description={groupErrorMessage(group.error)} /></div>
   const data = group.data
@@ -344,7 +345,7 @@ function CreateExpense({ userId, groupId }) {
     {header}
     <PendingTransaction operation={operation} onRetrySuccess={(ack, item) => {
       if (item.kind === 'group-expense-create' && item.groupId === String(groupId) && ack.resourceType === 'GROUP_EXPENSE') {
-        navigate(`/groups/${groupId}/expenses/${ack.resourceId}`, { replace: true })
+        navigate(`/groups/${groupId}/expenses/${ack.resourceId}`, { replace: true, state: { groupExpensePosted: true } })
       }
     }} />
     {reason && !active && (shared ? !members.data : !categories.data) ? <Unavailable group={data} description={reason} />
@@ -357,17 +358,20 @@ function CreateExpense({ userId, groupId }) {
               ? [...members.data.items, ...(needsSecondPage ? secondMembers.data.items : [])] : noMembers}
               memberTotal={shared ? members.data.totalElements : 0} operation={operation}
               personalEnabled={!capabilities.isError && capabilities.data?.groupPersonalProjection === true}
-              postingReason={reason} retryCapabilities={() => void capabilities.refetch()} />
+              postingReason={reason} retryCapabilities={() => void capabilities.refetch()} returnTo={returnTo} />
           </>}
   </div>
 }
 
 function GroupExpenseCreatePage() {
   const { groupId } = useParams()
+  const location = useLocation()
   const userId = useAuthStore((state) => state.user?.id)
   const id = parseGroupId(groupId)
   if (id === null) return <div className="space-y-6"><PageHeader title="Add expense" /><Unavailable description="This group does not exist or you are not a member." /></div>
-  return <CreateExpense key={id} userId={userId} groupId={id} />
+  const tab = new URLSearchParams(location.search).get('tab')
+  const returnTo = `/groups/${id}${['activity', 'balances', 'expenses', 'members', 'settings'].includes(tab) ? `?tab=${tab}` : ''}`
+  return <CreateExpense key={id} userId={userId} groupId={id} returnTo={returnTo} />
 }
 
 export default GroupExpenseCreatePage

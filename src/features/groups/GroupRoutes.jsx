@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import PageLoader from '../../components/common/PageLoader.jsx'
 
 const GroupsPage = lazy(() => import('./GroupsPage.jsx'))
+const GroupWorkspace = lazy(() => import('./GroupWorkspace.jsx'))
 const JoinGroupPage = lazy(() => import('./JoinGroupPage.jsx'))
 const GroupDetailPage = lazy(() => import('./GroupDetailPage.jsx'))
 const GroupReportsPage = lazy(() => import('./GroupReportsPage.jsx'))
@@ -16,6 +17,7 @@ const GroupReconciliationPage = lazy(() => import('./GroupReconciliationPage.jsx
 export function GroupsRoute() { return <Suspense fallback={<PageLoader />}><GroupsPage /></Suspense> }
 export function JoinGroupRoute() { return <Suspense fallback={<PageLoader />}><JoinGroupPage /></Suspense> }
 export function GroupDetailRoute() { return <Suspense fallback={<PageLoader />}><GroupDetailPage /></Suspense> }
+export function GroupWorkspaceRoute() { return <Suspense fallback={<PageLoader />}><GroupWorkspace><GroupDetailRoute /></GroupWorkspace></Suspense> }
 export function GroupReportsRoute() { return <Suspense fallback={<PageLoader />}><GroupReportsPage /></Suspense> }
 export function GroupExpenseCreateRoute() { return <Suspense fallback={<PageLoader />}><GroupExpenseCreatePage /></Suspense> }
 export function GroupExpenseDetailRoute() { return <Suspense fallback={<PageLoader />}><GroupExpenseDetailPage /></Suspense> }

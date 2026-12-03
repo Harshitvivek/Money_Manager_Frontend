@@ -23,8 +23,10 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   --motion-feedback: 140ms;
+  --motion-press: 120ms;
+  --motion-navigation: 140ms;
   --motion-panel: 210ms;
-  --motion-confirmed: 220ms;
+  --motion-confirmed: 180ms;
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -122,9 +124,17 @@ dialog::backdrop {
 }
 
 .groups-theme .group-tab[aria-current="page"] {
-  background: linear-gradient(#bb512c, var(--color-brand));
   color: #FFF9F2;
+}
+
+.groups-theme .group-tab-highlight {
+  background: linear-gradient(#bb512c, var(--color-brand));
   box-shadow: inset 0 1px rgb(255 255 255 / 25%), 0 3px 6px rgb(111 58 31 / 25%);
+}
+
+.mobile-navigation-dialog::backdrop,
+.groups-theme .mobile-navigation-dialog::backdrop {
+  background: transparent;
 }
 
 .groups-theme .group-balance-strip,
@@ -144,21 +154,162 @@ dialog::backdrop {
 }
 
 .groups-theme .group-action {
-  gap: 0.35rem;
-  border-radius: 9999px;
   font-size: 1rem;
-  box-shadow: inset 0 1px rgb(255 255 255 / 70%), 0 4px 8px rgb(111 58 31 / 22%);
 }
 
-.groups-theme .group-action-secondary {
+.groups-theme .group-action-face {
+  display: inline-flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  padding: 0 0.75rem;
+  box-shadow: inset 0 1px rgb(255 255 255 / 70%), 0 4px 8px rgb(111 58 31 / 22%);
+  transition: transform var(--motion-press) var(--motion-ease), box-shadow var(--motion-press) var(--motion-ease),
+    background-color var(--motion-press) var(--motion-ease);
+}
+
+.groups-theme .group-action-secondary .group-action-face {
   background: var(--group-surface);
   color: var(--color-brand);
 }
 
-.groups-theme .group-action-primary {
+.groups-theme .group-action-primary .group-action-face {
   background: linear-gradient(#bb512c, var(--color-brand));
   color: #fff9f2;
   box-shadow: inset 0 1px rgb(255 255 255 / 25%), 0 4px 8px rgb(111 58 31 / 25%);
+}
+
+.groups-theme .group-action:active:not([aria-disabled="true"]):not(:disabled) .group-action-face {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px rgb(255 255 255 / 25%), 0 2px 3px rgb(111 58 31 / 20%);
+}
+
+.balance-chevron {
+  transition: transform 170ms var(--motion-ease);
+}
+
+.balance-chevron.is-expanded {
+  transform: rotate(180deg);
+}
+
+.groups-theme .group-quick-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.groups-theme .group-quick-dialog::backdrop {
+  background: transparent;
+}
+
+.group-quick-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(59 32 24 / 48%);
+}
+
+.group-quick-panel {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem 1rem 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.group-quick-shared {
+  position: fixed;
+  z-index: 1;
+  display: none;
+  border-radius: 1rem;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+  pointer-events: none;
+  transform-origin: top left;
+}
+
+@media (min-width: 640px) {
+  .group-quick-panel {
+    top: 0;
+    left: auto;
+    width: min(32rem, 100%);
+    max-height: none;
+    border-radius: 1rem 0 0 1rem;
+  }
+}
+
+@media (hover: hover) {
+  .groups-theme .group-action-secondary:hover .group-action-face {
+    background: #fff3e8;
+  }
+}
+
+.groups-theme .group-expense-route {
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.groups-theme .group-expense-route::backdrop {
+  background: transparent;
+}
+
+.groups-theme .group-expense-route[data-exiting] {
+  display: block;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .groups-theme .group-expense-route {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .groups-theme .group-expense-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(59 32 24 / 24%);
+  }
+
+  .groups-theme .group-expense-sheet {
+    position: relative;
+    height: calc(100dvh - 12px);
+    margin-top: 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 16px 16px 0 0;
+    background: var(--color-canvas);
+    padding: 0 1.25rem calc(2rem + env(safe-area-inset-bottom));
+  }
 }
 
 .motion-feedback {
@@ -172,17 +323,16 @@ dialog::backdrop {
 }
 
 .motion-tab {
-  transition: background-color var(--motion-feedback) var(--motion-ease),
-    color var(--motion-feedback) var(--motion-ease),
-    border-color var(--motion-feedback) var(--motion-ease);
+  transition: background-color var(--motion-navigation) var(--motion-ease),
+    color var(--motion-navigation) var(--motion-ease),
+    border-color var(--motion-navigation) var(--motion-ease);
 }
 
 dialog.motion-panel[open] {
   animation: panel-enter var(--motion-panel) var(--motion-ease) both;
 }
 
-.motion-feed-entry {
-  display: inline-block;
+.motion-feed-entry > span:not(:last-child) {
   animation: feed-enter var(--motion-confirmed) var(--motion-ease) both;
 }
 
@@ -208,13 +358,21 @@ dialog.motion-panel[open] {
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-feedback: 0ms;
+    --motion-press: 0ms;
+    --motion-navigation: 0ms;
     --motion-panel: 0ms;
     --motion-confirmed: 0ms;
   }
-  dialog.motion-panel[open], .motion-feed-entry, .motion-balance-confirmed {
+  dialog.motion-panel[open], .motion-feed-entry > span:not(:last-child), .motion-balance-confirmed {
     animation: none;
   }
   .motion-feedback:active:not(:disabled) {
     transform: none;
+  }
+  .groups-theme .group-action:active:not([aria-disabled="true"]):not(:disabled) .group-action-face {
+    transform: none;
+  }
+  .balance-chevron {
+    transition: none;
   }
 }

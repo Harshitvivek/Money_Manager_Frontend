@@ -2,12 +2,12 @@ import { ChevronDown, UserRound } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { navigation } from '../../app/navigation.js'
 
-function Header({ compactGroupDetail = false }) {
+function Header({ compactGroupDetail = false, hideOnMobile = false }) {
   const { pathname } = useLocation()
   const currentPage = navigation.find((item) => item.path === pathname)
 
   return (
-    <header className={`sticky top-0 z-10 border-b border-line bg-white ${compactGroupDetail ? 'hidden md:block' : ''}`}>
+    <header className={`sticky top-0 z-10 border-b border-line bg-white ${compactGroupDetail || hideOnMobile ? 'hidden md:block' : ''}`}>
       <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8 lg:px-10">
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">

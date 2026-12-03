@@ -11,7 +11,7 @@ import { RepaymentsRoute, RepaymentHistoryRoute, RepaymentDetailRoute } from '..
 import { DebtDetailRoute, PersonalOperationRoute } from '../features/personal/PersonalRoutes.jsx'
 import { ReportsRoute, ProfileRoute, SettingsRoute } from '../features/reports/ReportRoutes.jsx'
 import {
-  GroupDetailRoute, GroupExpenseCorrectRoute, GroupExpenseCreateRoute, GroupExpenseDetailRoute, GroupExpenseReverseRoute, GroupReconciliationRoute, GroupReportsRoute, GroupSettlementDetailRoute, GroupSettlementProposeRoute, GroupSettlementsRoute, GroupsRoute,
+  GroupWorkspaceRoute, GroupExpenseCorrectRoute, GroupExpenseCreateRoute, GroupExpenseDetailRoute, GroupExpenseReverseRoute, GroupReconciliationRoute, GroupReportsRoute, GroupSettlementDetailRoute, GroupSettlementProposeRoute, GroupSettlementsRoute, GroupsRoute,
   JoinGroupRoute,
 } from '../features/groups/GroupRoutes.jsx'
 
@@ -41,9 +41,11 @@ export const router = createBrowserRouter([
           { path: 'groups', element: <GroupsRoute /> },
           { path: 'groups/reconciliation', element: <GroupReconciliationRoute /> },
           { path: 'groups/join', element: <JoinGroupRoute /> },
-          { path: 'groups/:groupId', element: <GroupDetailRoute /> },
+          { path: 'groups/:groupId', element: <GroupWorkspaceRoute />, children: [
+            { index: true },
+            { path: 'expenses/new', element: <GroupExpenseCreateRoute /> },
+          ] },
           { path: 'groups/:groupId/reports', element: <GroupReportsRoute /> },
-          { path: 'groups/:groupId/expenses/new', element: <GroupExpenseCreateRoute /> },
           { path: 'groups/:groupId/expenses/:expenseId', element: <GroupExpenseDetailRoute /> },
       { path: 'groups/:groupId/expenses/:expenseId/correct', element: <GroupExpenseCorrectRoute /> },
       { path: 'groups/:groupId/expenses/:expenseId/reverse', element: <GroupExpenseReverseRoute /> },

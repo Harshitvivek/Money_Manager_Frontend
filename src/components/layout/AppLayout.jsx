@@ -12,6 +12,7 @@ function AppLayout() {
   const groups = pathname === '/groups' || pathname.startsWith('/groups/')
   const groupWorkspace = /^\/groups\/[1-9]\d*(?:\/|$)/.test(pathname)
   const groupDetail = /^\/groups\/[1-9]\d*\/?$/.test(pathname)
+  const groupCreate = /^\/groups\/[1-9]\d*\/expenses\/new\/?$/.test(pathname)
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
     historyAction !== 'REPLACE' && !(historyAction === 'PUSH' && nextLocation.state?.financialWriteCompleted === true)
     && currentLocation.pathname !== nextLocation.pathname
@@ -42,8 +43,8 @@ function AppLayout() {
       </aside>
       <MobileNavigation open={navigationOpen} onOpen={() => setNavigationOpen(true)} onClose={() => setNavigationOpen(false)} groupWorkspace={groupWorkspace} />
       <div className="min-h-screen md:pl-20 lg:pl-64">
-        <Header compactGroupDetail={groupDetail} />
-        <MainContent bottomNavigation={!groupWorkspace} groupDetail={groupDetail} />
+        <Header compactGroupDetail={groupDetail} hideOnMobile={groupCreate} />
+        <MainContent bottomNavigation={!groupWorkspace} groupDetail={groupDetail || groupCreate} />
       </div>
     </div>
   )

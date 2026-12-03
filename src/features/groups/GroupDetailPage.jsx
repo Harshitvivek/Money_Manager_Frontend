@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Archive, ArrowLeft, Briefcase, History, MoreHorizontal, Plus, UsersRound } from 'lucide-react'
@@ -140,17 +141,24 @@ function GroupSidebar({ userId, groupId }) {
 }
 
 function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn }) {
+  const reducedMotion = useReducedMotion()
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const expenseSource = useRef(null)
   const tab = [...tabs, 'settings'].includes(params.get('tab')) ? params.get('tab') : 'activity'
   const me = group.myMembership
   const restricted = me.status !== 'ACTIVE'
   const expenseId = parseGroupId(params.get('expense'))
   const groupReturn = `?tab=${tab === 'settings' ? 'activity' : tab}`
+  const createExpense = { pathname: `/groups/${group.id}/expenses/new`, search: `?tab=${tab}` }
   const openExpense = (event, id) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
         || !window.matchMedia('(max-width: 639px)').matches) return false
     event.preventDefault()
+    event.currentTarget.focus({ preventScroll: true })
+    expenseSource.current = {
+      element: event.currentTarget, expenseId: String(id), tab, x: window.scrollX, y: window.scrollY,
+    }
     const next = new URLSearchParams(params)
     next.set('tab', tab)
     next.set('expense', id)
@@ -179,7 +187,7 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
             <ArrowLeft size={20} aria-hidden="true" /><span className="hidden md:inline">Groups</span>
           </Link>
           <div className="hidden flex-1 justify-end gap-2 md:flex">
-            {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} ${expenseAction} md:flex-none md:px-4`}>Add expense</Link>}
+            {canPost && <Link to={createExpense} className={`${actionClass} ${expenseAction} md:flex-none md:px-4`}>Add expense</Link>}
             <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} ${settlementAction} md:flex-none md:px-4`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
           </div>
           <details className="relative ml-auto md:ml-0" onKeyDown={(event) => {
@@ -207,10 +215,16 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
             : <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><Briefcase size={32} aria-hidden="true" /></span>}
         </div>
       </div>
+      <LayoutGroup id={`group-tabs-${group.id}`}>
       <nav aria-label="Group sections" className="group-tabs sticky top-0 z-10 -mx-5 mb-4 grid grid-cols-4 gap-1.5 bg-canvas px-5 py-3 sm:-mx-8 sm:px-8 md:top-18 lg:-mx-10 lg:px-10 xl:mx-0 xl:px-4">
         {tabs.map((name) => <Link key={name} to={`?tab=${name}`} aria-current={tab === name ? 'page' : undefined}
-          className="group-tab motion-tab flex min-h-11 min-w-0 items-center justify-center rounded-full text-xs font-semibold capitalize sm:text-sm">{name}</Link>)}
+          className="group-tab relative flex min-h-11 min-w-0 items-center justify-center rounded-full text-xs font-semibold capitalize sm:text-sm">
+          {tab === name && <motion.span layoutId="selected-tab" aria-hidden="true" className="group-tab-highlight absolute inset-0 rounded-full"
+            transition={{ duration: reducedMotion ? 0 : 0.17, ease: [0.2, 0, 0, 1] }} />}
+          <span className="relative">{name}</span>
+        </Link>)}
       </nav>
+      </LayoutGroup>
       <div className="space-y-4">
         <GroupPending />
         {restricted && <p role="status" className="rounded-xl bg-canvas p-3 text-sm">You {me.status === 'LEFT' ? 'left' : 'were removed from'} this group. Only your participation, balances and settlements are visible.</p>}
@@ -240,11 +254,11 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
         </section>
       </div>
       <ExpenseQuickDialog userId={userId} group={group} expenseId={expenseId} onClose={closeExpense}
-        groupReturn={groupReturn} remember={rememberExpense} />
+        groupReturn={groupReturn} remember={rememberExpense} sourceRef={expenseSource} />
       <div className="group-action-bar fixed inset-x-0 bottom-0 z-20 flex gap-2 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
-        {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} group-action group-action-secondary`}>
-          <Plus size={18} aria-hidden="true" /> Add expense</Link>}
-        <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} group-action ${settlementsOn ? 'group-action-primary' : 'group-action-secondary'}`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
+        {canPost && <Link to={createExpense} className="group-action group-action-secondary flex min-h-11 flex-1 items-stretch justify-center rounded-full text-sm font-semibold">
+          <span className="group-action-face"><Plus size={18} aria-hidden="true" /> Add expense</span></Link>}
+        <Link to={`/groups/${group.id}/settlements`} className={`group-action flex min-h-11 flex-1 items-stretch justify-center rounded-full text-sm font-semibold ${settlementsOn ? 'group-action-primary' : 'group-action-secondary'}`}><span className="group-action-face">{settlementsOn ? 'Settle' : 'Payments'}</span></Link>
       </div>
     </div>
   </div>

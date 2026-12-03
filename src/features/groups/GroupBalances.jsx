@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
 import { Link } from 'react-router-dom'
-import { Scale } from 'lucide-react'
+import { ChevronDown, Scale } from 'lucide-react'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
 import DateDisplay from '../../components/common/DateDisplay.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
-import Modal from '../../components/common/Modal.jsx'
 import Select from '../../components/common/Select.jsx'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
@@ -113,7 +113,20 @@ function PositionDetails({ userId, group, selected, enabled }) {
   </div>
 }
 
+function ExpandedPosition({ userId, group, position, enabled, reducedMotion }) {
+  const present = useIsPresent()
+  return <motion.div id={`balance-details-${position.positionId}`} inert={!present || undefined}
+    aria-hidden={!present || undefined} initial={{ height: 0, opacity: 0 }}
+    animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+    transition={{ duration: reducedMotion ? 0 : 0.17, ease: [0.2, 0, 0, 1] }} className="overflow-hidden">
+    <div className="border-t border-line px-5 py-4">
+      <PositionDetails userId={userId} group={group} selected={position} enabled={enabled} />
+    </div>
+  </motion.div>
+}
+
 export function YourBalances({ userId, group, enabled, active }) {
+  const reducedMotion = useReducedMotion()
   const key = `${userId}:${group.id}`
   const saved = balanceViews.get(key)
   const [scope, setScope] = useState(saved?.scope === 'all' && group.myMembership.status !== 'ACTIVE' ? 'mine' : saved?.scope ?? 'mine')
@@ -155,7 +168,7 @@ export function YourBalances({ userId, group, enabled, active }) {
       <SectionHeader title={visibleScope === 'mine' ? 'Your balances' : 'Whole group'}
         description="Each balance stays within this group. Payments change it only after confirmation."
         action={me.status === 'ACTIVE' && <div className="w-full sm:w-48"><Select aria-label="View balances" value={scope}
-          onChange={(event) => { const next = event.target.value; setScope(next); setPages((current) => ({ ...current, [next]: 0 })) }}>
+          onChange={(event) => { const next = event.target.value; setSelected(null); setScope(next); setPages((current) => ({ ...current, [next]: 0 })) }}>
           <option value="mine">Your balances</option><option value="all">Whole group</option>
         </Select></div>} />
       <DashboardResult query={query} label="balances">{(data) => data.items.length === 0
@@ -164,18 +177,20 @@ export function YourBalances({ userId, group, enabled, active }) {
             <Button variant="secondary" onClick={() => setPages((current) => ({ ...current, [visibleScope]: 0 }))}>Back to first page</Button></div>
           : <EmptyState icon={Scale} title="Nothing is owed" description="Outstanding balances will appear here." />
         : <><ul ref={rowsRef} className="divide-y divide-line">{data.items.map((position) => <li key={position.positionId} data-position-id={position.positionId}>
-          <button type="button" onClick={() => setSelected(position)}
+          <button type="button" aria-expanded={selected?.positionId === position.positionId}
+            aria-controls={selected?.positionId === position.positionId ? `balance-details-${position.positionId}` : undefined}
+            onClick={() => setSelected((current) => current?.positionId === position.positionId ? null : position)}
             className="flex min-h-11 w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand">
             <span className="min-w-0 break-words text-sm font-medium">{balancePhrase(position, me)} {amount(position.amount)}</span>
-            <span aria-hidden="true" className="text-brand">→</span>
+            <ChevronDown aria-hidden="true" size={20} className={`balance-chevron shrink-0 text-brand ${selected?.positionId === position.positionId ? 'is-expanded' : ''}`} />
           </button>
+          <AnimatePresence initial={false}>
+            {selected?.positionId === position.positionId && <ExpandedPosition key={position.positionId}
+              userId={userId} group={group} position={position} enabled={enabled} reducedMotion={reducedMotion} />}
+          </AnimatePresence>
         </li>)}</ul><PageControls data={data} page={visiblePage}
-          onPageChange={(next) => setPages((current) => ({ ...current, [visibleScope]: next }))} /></>}
+          onPageChange={(next) => { setSelected(null); setPages((current) => ({ ...current, [visibleScope]: next })) }} /></>}
       </DashboardResult>
     </Card>
-    <Modal open={Boolean(selected)} onClose={() => setSelected(null)} title="Balance details"
-      footer={<Button variant="secondary" onClick={() => setSelected(null)}>Close</Button>}>
-      {selected && <PositionDetails key={selected.positionId} userId={userId} group={group} selected={selected} enabled={enabled} />}
-    </Modal>
   </>
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/auth.store.js'
-import { confirmedSettlementPosition, rememberConfirmedBalance } from '../groups/groupMotion.js'
+import { confirmedSettlementPosition, rememberConfirmedBalance, rememberConfirmedFeed } from '../groups/groupMotion.js'
 import { groupSettlementQueries } from '../groups/groupSettlementQueries.js'
 import { executeTransaction, readPendingOperation, resolvePendingOperation } from './pendingOperation.js'
 import { invalidateOperationEffects } from './transactionQueries.js'
@@ -44,14 +44,28 @@ function useTransactionOperation() {
     let invalidate = false
     let refreshCapabilities = false
     let projectionSucceeded = false
+    let groupWriteSucceeded = false
     // The operation being sent: the new input, or the saved record a retry resends.
     const target = input ?? snapshot(userId).pending
     try {
       const result = await executeTransaction(String(userId), input)
+      if (target?.kind?.startsWith('group-')) {
+        groupWriteSucceeded = true
+        rememberConfirmedFeed(userId, target, result)
+      }
       if (target?.kind === 'group-settlement-respond') {
-        const settlement = client.getQueryData(groupSettlementQueries.detail(userId, target.groupId, target.settlementId).queryKey)
+        const options = groupSettlementQueries.detail(userId, target.groupId, target.settlementId)
+        let settlement = client.getQueryData(options.queryKey)
+        if (!settlement && target.action === 'confirm' && result.resourceType === 'GROUP_SETTLEMENT'
+            && result.resourceId === target.settlementId && result.receiptId) {
+          try {
+            settlement = await client.fetchQuery(options)
+          } catch {
+            setCacheError('The payment was confirmed, but its balance details could not be refreshed. Reload the page.')
+          }
+        }
         const positionId = confirmedSettlementPosition(target, result, settlement)
-        if (positionId) rememberConfirmedBalance(userId, target.groupId, positionId)
+        if (positionId) rememberConfirmedBalance(userId, target.groupId, positionId, target.payload.expectedPositionRevision)
       }
       invalidate = true
       projectionSucceeded = target?.kind?.startsWith('group-projection-') === true
@@ -66,6 +80,9 @@ function useTransactionOperation() {
       if (invalidate) {
         try {
           await invalidateOperationEffects(client, userId, target, { projectionSucceeded })
+          if (groupWriteSucceeded) await client.invalidateQueries({
+            queryKey: ['group-financial-feed', String(userId), String(target.groupId)], exact: true, refetchType: 'none',
+          })
           if (refreshCapabilities) await client.invalidateQueries({ queryKey: ['capabilities'] })
         } catch {
           setCacheError('The transaction request finished, but some data could not be refreshed. Reload the page.')
