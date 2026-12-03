@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/auth.store.js'
+import { confirmedSettlementPosition, rememberConfirmedBalance } from '../groups/groupMotion.js'
+import { groupSettlementQueries } from '../groups/groupSettlementQueries.js'
 import { executeTransaction, readPendingOperation, resolvePendingOperation } from './pendingOperation.js'
 import { invalidateOperationEffects } from './transactionQueries.js'
 
@@ -46,6 +48,11 @@ function useTransactionOperation() {
     const target = input ?? snapshot(userId).pending
     try {
       const result = await executeTransaction(String(userId), input)
+      if (target?.kind === 'group-settlement-respond') {
+        const settlement = client.getQueryData(groupSettlementQueries.detail(userId, target.groupId, target.settlementId).queryKey)
+        const positionId = confirmedSettlementPosition(target, result, settlement)
+        if (positionId) rememberConfirmedBalance(userId, target.groupId, positionId)
+      }
       invalidate = true
       projectionSucceeded = target?.kind?.startsWith('group-projection-') === true
         || (target?.kind === 'group-expense-create' && Boolean(target.payload.myPersonalPosting))

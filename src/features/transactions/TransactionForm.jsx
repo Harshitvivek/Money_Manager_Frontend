@@ -31,6 +31,8 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
   const type = useWatch({ control, name: 'type' })
   const source = useWatch({ control, name: 'sourceAccountId' })
   const destination = useWatch({ control, name: 'destinationAccountId' })
+  const amount = useWatch({ control, name: 'amount' })
+  const date = useWatch({ control, name: 'transactionDate' })
   const close = () => { if (!lock.current) onClose() }
   async function submit(values) {
     if (lock.current) return
@@ -77,8 +79,9 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
     ? <Input label={label} value={account.name} readOnly error={errors[field]?.message} />
     : <Controller name={field} control={control} render={({ field: input }) =>
     <ReferenceSelect key={`${field}-${type}`} label={label} value={input.value} onChange={input.onChange} error={errors[field]?.message} {...props} />} />
-  return <Modal open onClose={close} title={transaction ? 'Correct transaction' : 'New transaction'}>
-    <form data-financial-form="true" data-dirty={isDirty} className="space-y-4" noValidate onSubmit={(event) => void handleSubmit(submit)(event)}>
+  return <Modal open onClose={close} title={transaction ? 'Correct transaction' : 'New transaction'} wide>
+    <form data-financial-form="true" data-dirty={isDirty} className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_14rem]" noValidate onSubmit={(event) => void handleSubmit(submit)(event)}>
+      <div className="min-w-0 space-y-4">
       {error && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">{error}</p>}
       <Select label="Transaction type" {...register('type', { onChange: (event) => {
         if (account?.accountGroup === 'MONEY') {
@@ -101,6 +104,16 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
       <Textarea label="Notes (optional)" maxLength={2000} {...register('notes')} error={errors.notes?.message} />
       <div className="flex flex-wrap justify-end gap-3"><Button variant="secondary" onClick={close} disabled={pending}>Cancel</Button>
         <Button type="submit" disabled={pending}>{pending ? 'Saving…' : transaction ? 'Save correction' : 'Create transaction'}</Button></div>
+      </div>
+      <aside aria-label="Transaction review" className="hidden min-w-0 rounded-xl bg-canvas p-4 text-sm md:block">
+        <h3 className="font-semibold">Review details</h3>
+        <dl className="mt-4 space-y-3">
+          <div><dt className="text-muted">Type</dt><dd className="mt-1 break-words font-medium">{type.replaceAll('_', ' ').toLowerCase()}</dd></div>
+          <div><dt className="text-muted">Amount entered</dt><dd className="mt-1 break-all font-medium">{amount || 'Not entered'}</dd></div>
+          <div><dt className="text-muted">Date</dt><dd className="mt-1 break-words font-medium">{date || 'Not entered'}</dd></div>
+        </dl>
+        <p className="mt-4 text-xs text-muted">The server validates the transaction when you submit it.</p>
+      </aside>
     </form>
   </Modal>
 }

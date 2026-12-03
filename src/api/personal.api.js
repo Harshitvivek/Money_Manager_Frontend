@@ -4,7 +4,7 @@ import { ApiError } from './errors.js'
 import { financialData, parseFinancialResponse } from './financialResponse.js'
 import {
   capabilitiesSchema, debtPaymentSchema, operationPreviewSchema, operationRevisionsSchema, personalDebtDetailSchema,
-  personalDebtPageSchema, personalOperationSchema,
+  personalDebtPageSchema, personalDebtSchema, personalDebtHistoryPageSchema, personalOperationSchema,
 } from './financialSchemas.js'
 
 const config = { transformResponse: [parseFinancialResponse] }
@@ -55,6 +55,16 @@ export async function listPersonalDebts({ params, signal } = {}) {
 export async function getPersonalDebt(ref, { signal } = {}) {
   const response = await apiClient.get(`/personal-debts/${requireDebtRef(ref)}`, { ...config, signal })
   return financialData(response, personalDebtDetailSchema)
+}
+
+export async function getPersonalDebtSummary(ref, { signal } = {}) {
+  const response = await apiClient.get(`/personal-debts/${requireDebtRef(ref)}/summary`, { ...config, signal })
+  return financialData(response, personalDebtSchema)
+}
+
+export async function getPersonalDebtHistory(ref, { page = 0, size = 20, signal } = {}) {
+  const response = await apiClient.get(`/personal-debts/${requireDebtRef(ref)}/history`, { ...config, params: { page, size }, signal })
+  return financialData(response, personalDebtHistoryPageSchema)
 }
 
 const exact = (value) => new LosslessNumber(String(value))

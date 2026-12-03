@@ -14,7 +14,9 @@ import Input from '../../components/common/Input.jsx'
 import Modal from '../../components/common/Modal.jsx'
 import Textarea from '../../components/common/Textarea.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
+import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import ActionError from './ActionError.jsx'
+import { netDirection } from './groupExpenseFormat.js'
 import { PageControls, SectionHeader } from './GroupSection.jsx'
 import {
   createGroupBody, createGroupSchema, groupQueries, groupTypeInfo, keyedWrite, membershipStatusLabels,
@@ -82,7 +84,7 @@ function JoinWithCode() {
     setValue('')
     navigate(joinPath)
   }
-  return <Card className="p-5 sm:p-6">
+  return <Card id="join-group" className="p-5 sm:p-6">
     <h2 className="text-lg font-semibold text-ink">Join with an invite code</h2>
     <p className="mt-1 text-sm text-muted">You will see the group before deciding to join.</p>
     <form className="mt-4 flex flex-wrap items-start gap-3" noValidate onSubmit={submit}>
@@ -146,26 +148,37 @@ function CreateGroupDialog({ userId, open, onClose }) {
 
 function GroupList({ userId, writable, onCreate }) {
   const [page, setPage] = useState(0)
-  const query = useQuery(groupQueries.list(userId, page))
+  const query = useQuery(groupQueries.overview(userId, page))
   return <Card>
     <SectionHeader title="Your groups" description="Groups you belong to now or belonged to before."
-      action={writable && <Button onClick={onCreate}><Plus size={16} aria-hidden="true" /> Create group</Button>} />
+      action={writable && <div className="flex flex-wrap gap-2"><Button onClick={onCreate}><Plus size={16} aria-hidden="true" /> Create group</Button>
+        <a href="#join-group" className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-sm font-semibold hover:bg-canvas">Join group</a></div>} />
     <DashboardResult query={query} label="groups">{(data) => data.items.length === 0
       ? <EmptyState icon={UsersRound} title="No groups yet"
         description={writable ? 'Create a group or accept an invitation to get started.' : 'You are not in any groups.'} />
       : <>
-        <ul className="divide-y divide-line">{data.items.map((group) => {
+        <ul className="divide-y divide-line">{data.items.map(({ group, netOutstanding, latestActivity }) => {
           const me = group.myMembership
+          const balance = netDirection(netOutstanding)
           return <li key={group.id}>
             <Link to={`/groups/${group.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-canvas sm:px-6">
               <span className="min-w-0">
                 <span className="block truncate font-semibold text-ink">{group.name}</span>
                 <span className="block text-sm text-muted">{groupTypeInfo[group.type].label} · {group.currency}</span>
+                {latestActivity && <span className="block truncate text-sm text-muted">
+                  {latestActivity.kind === 'SETTLEMENT' ? 'Payment update' : latestActivity.kind === 'CREATED' ? 'Expense posted'
+                    : latestActivity.kind === 'CORRECTED' ? 'Expense corrected' : 'Expense reversed'}
+                  {latestActivity.description && ` · ${latestActivity.description}`} · <DateDisplay value={latestActivity.createdAt} />
+                </span>}
               </span>
-              <span className="flex flex-wrap gap-2">
+              <span className="flex flex-col items-end gap-1">
+                <span className="text-sm font-semibold">{balance.sign === 0 ? 'Net balance ' : balance.sign > 0 ? 'Net owed to you ' : 'Net you owe '}
+                  <DashboardAmount amount={balance.amount} tone={balance.sign > 0 ? 'positive' : balance.sign < 0 ? 'negative' : 'neutral'} /></span>
+                <span className="flex flex-wrap justify-end gap-2">
                 {group.status === 'ARCHIVED' && <Badge>Archived</Badge>}
                 {me.status === 'ACTIVE' ? <Badge variant="positive">{roleLabels[me.role]}</Badge>
                   : <Badge variant="negative">{membershipStatusLabels[me.status]}</Badge>}
+                </span>
               </span>
             </Link>
           </li>

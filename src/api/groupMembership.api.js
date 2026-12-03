@@ -64,6 +64,13 @@ const pageOf = (item) => z.strictObject({
   items: z.array(item), page: revision, size: revision.pipe(z.number().positive()),
   totalElements: revision, totalPages: revision,
 })
+const overviewItemSchema = z.strictObject({
+  group: groupSchema, netOutstanding: z.string().regex(/^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/),
+  latestActivity: z.strictObject({
+    kind: z.enum(['CREATED', 'CORRECTED', 'REVERSED', 'SETTLEMENT']),
+    status: z.string(), description: z.string().nullable(), createdAt: instant,
+  }).nullable(),
+})
 
 const membershipChangeSchema = z.strictObject({ group: groupSchema, membership: membershipSchema })
 const joinSchema = z.strictObject({ group: groupSchema, joined: z.boolean() })
@@ -104,6 +111,9 @@ const post = async (schema, url, body, config) => parse(schema, await apiClient.
 
 export const listGroups = async ({ page = 0, size = 20, signal } = {}) =>
   get(pageOf(groupSchema), '/groups', pageParams(page, size), signal)
+
+export const listGroupOverview = async ({ page = 0, size = 20, signal } = {}) =>
+  get(pageOf(overviewItemSchema), '/groups/overview', pageParams(page, size), signal)
 
 export const getGroup = async (groupId, { signal } = {}) => get(groupSchema, `/groups/${pathId(groupId)}`, undefined, signal)
 

@@ -11,7 +11,7 @@ function Button({ children, variant = 'primary', className, type = 'button', ...
   return (
     <button
       type={type}
-      className={cx('inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50', variants[variant], className)}
+      className={cx('motion-feedback inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50', variants[variant], className)}
       {...props}
     >
       {children}

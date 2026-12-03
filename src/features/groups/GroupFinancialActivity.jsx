@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { History } from 'lucide-react'
@@ -10,6 +10,7 @@ import EmptyState from '../../components/common/EmptyState.jsx'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
 import { netDirection } from './groupExpenseFormat.js'
+import { confirmedNewEntries } from './groupMotion.js'
 import { groupKeys } from './groupRules.js'
 import { PaymentDecisions } from './GroupBalances.jsx'
 import { rememberExpenseFocus, restoreExpenseFocus } from './groupExpenseNavigation.js'
@@ -52,6 +53,8 @@ function BalanceSummary({ userId, group }) {
 export default function GroupFinancialActivity({ userId, group, active, openExpense }) {
   const client = useQueryClient()
   const restored = useRef(false)
+  const animationTimer = useRef(null)
+  const [animated, setAnimated] = useState([])
   const key = feedKey(userId, group.id)
   const feed = useInfiniteQuery({
     queryKey: key, initialPageParam: null,
@@ -68,6 +71,7 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
   const newest = latest.data?.items[0]
   const first = events[0]
   const hasNew = newest && (!first || newest.id !== first.id || newest.source !== first.source)
+  useEffect(() => () => window.clearTimeout(animationTimer.current), [])
 
   useEffect(() => {
     if (!active || restored.current || !feed.data) return
@@ -86,7 +90,12 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
   const remember = () => sessionStorage.setItem(storageKey(userId, group.id), String(window.scrollY))
   const jump = async () => {
     await client.resetQueries({ queryKey: key, exact: true })
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    const refreshed = client.getQueryData(key)?.pages[0]?.items ?? []
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.clearTimeout(animationTimer.current)
+    setAnimated(reduced ? [] : confirmedNewEntries(events, refreshed))
+    animationTimer.current = window.setTimeout(() => setAnimated([]), 500)
+    window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' })
   }
   return <div className="space-y-4">
     <BalanceSummary userId={userId} group={group} />
@@ -110,7 +119,13 @@ export default function GroupFinancialActivity({ userId, group, active, openExpe
                 }
               }}
               className="flex min-h-16 items-center justify-between gap-3 border-b border-line px-5 py-3 hover:bg-canvas">
-              <span className="min-w-0"><span className="block truncate text-sm font-medium">{eventText(event)}</span>
+              <span className="block min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">
+                  <span className={animated.includes(`${event.source}:${event.id}`) ? 'motion-feed-entry' : ''}
+                    onAnimationEnd={() => setAnimated((current) => current.filter((entry) => entry !== `${event.source}:${event.id}`))}>
+                    {eventText(event)}
+                  </span>
+                </span>
                 <span className="block truncate text-xs text-muted">{event.description || event.status}
                   {event.myShare != null && <> · Your share <DashboardAmount amount={event.myShare} tone="neutral" /></>}</span></span>
               <span className="shrink-0 text-right text-sm font-semibold">

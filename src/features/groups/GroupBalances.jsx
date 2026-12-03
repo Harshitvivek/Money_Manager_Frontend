@@ -12,6 +12,7 @@ import DashboardAmount from '../dashboard/DashboardAmount.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
 import { groupExpenseQueries } from './groupExpenseQueries.js'
 import { balancePhrase } from './groupExpenseFormat.js'
+import { takeConfirmedBalance } from './groupMotion.js'
 import { PageControls, SectionHeader } from './GroupSection.jsx'
 import { groupSettlementQueries } from './groupSettlementQueries.js'
 import { employeeOf, proposalBasis } from './groupSettlementRules.js'
@@ -119,6 +120,7 @@ export function YourBalances({ userId, group, enabled, active }) {
   const [pages, setPages] = useState({ mine: saved?.scope === 'mine' ? saved.page : 0, all: saved?.scope === 'all' ? saved.page : 0 })
   const [selected, setSelected] = useState(null)
   const restored = useRef(false)
+  const rowsRef = useRef(null)
   const me = group.myMembership
   const visibleScope = me.status === 'ACTIVE' ? scope : 'mine'
   const visiblePage = pages[visibleScope]
@@ -137,6 +139,17 @@ export function YourBalances({ userId, group, enabled, active }) {
       if (Number.isFinite(position) && position >= 0) requestAnimationFrame(() => window.scrollTo(0, position))
     }
   }, [active, group.id, query.data, userId])
+  useEffect(() => {
+    if (!active || !query.data || query.isFetching || query.isError) return undefined
+    const positionId = takeConfirmedBalance(userId, group.id, query.data.items, query.dataUpdatedAt)
+    if (!positionId) return undefined
+    const row = Array.from(rowsRef.current?.querySelectorAll('[data-position-id]') ?? [])
+      .find((element) => element.dataset.positionId === positionId)
+    if (!row) return undefined
+    row.classList.add('motion-balance-confirmed')
+    const timer = window.setTimeout(() => row.classList.remove('motion-balance-confirmed'), 500)
+    return () => { window.clearTimeout(timer); row.classList.remove('motion-balance-confirmed') }
+  }, [active, group.id, query.data, query.dataUpdatedAt, query.isError, query.isFetching, userId])
   return <>
     <Card>
       <SectionHeader title={visibleScope === 'mine' ? 'Your balances' : 'Whole group'}
@@ -150,7 +163,7 @@ export function YourBalances({ userId, group, enabled, active }) {
           ? <div className="space-y-2 p-5 text-sm text-muted"><p>No balances on this page.</p>
             <Button variant="secondary" onClick={() => setPages((current) => ({ ...current, [visibleScope]: 0 }))}>Back to first page</Button></div>
           : <EmptyState icon={Scale} title="Nothing is owed" description="Outstanding balances will appear here." />
-        : <><ul className="divide-y divide-line">{data.items.map((position) => <li key={position.positionId}>
+        : <><ul ref={rowsRef} className="divide-y divide-line">{data.items.map((position) => <li key={position.positionId} data-position-id={position.positionId}>
           <button type="button" onClick={() => setSelected(position)}
             className="flex min-h-11 w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand">
             <span className="min-w-0 break-words text-sm font-medium">{balancePhrase(position, me)} {amount(position.amount)}</span>

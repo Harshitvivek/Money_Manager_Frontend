@@ -22,6 +22,7 @@ function AccountDetailPage() {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [showActivity, setShowActivity] = useState(false)
   const operation = useTransactionOperation()
   const account = useQuery({ queryKey: accountKeys.detail(id), queryFn: ({ signal }) => getAccount(id, { signal }), retry: 1 })
   const balance = useQuery({ queryKey: accountKeys.balance(id), queryFn: ({ signal }) => getAccountBalance(id, { signal }), retry: 1 })
@@ -49,7 +50,11 @@ function AccountDetailPage() {
         <TransactionForm key={data.id} account={data} onClose={() => setCreating(false)} onSubmit={operation.run} />}
       {confirming && <AccountStatusDialog account={data} onClose={() => setConfirming(false)} />}
     </>}</DashboardResult>
-    <AccountActivity accountId={id} accountGroup={account.data?.accountGroup} />
+    {showActivity
+      ? <AccountActivity accountId={id} accountGroup={account.data?.accountGroup} />
+      : <Card className="p-5"><h2 className="text-lg font-semibold">Statement and activity</h2>
+        <p className="mt-1 text-sm text-muted">Load dated entries and balances for a selected period.</p>
+        <Button className="mt-4" variant="secondary" onClick={() => setShowActivity(true)}>Open statement</Button></Card>}
   </div>
 }
 

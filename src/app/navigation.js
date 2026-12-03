@@ -17,11 +17,11 @@ export const navigationCapabilitiesOptions = () => ({
 })
 
 export const mainNavigation = [
-  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+  { label: 'Home', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Accounts', path: '/accounts', icon: WalletCards },
   { label: 'Repayments', path: '/repayments', icon: HandCoins },
   { label: 'Groups', path: '/groups', icon: UsersRound, capability: 'groupIdentity' },
-  { label: 'Transactions', path: '/transactions', icon: ArrowLeftRight },
+  { label: 'Activity', path: '/transactions', icon: ArrowLeftRight },
   { label: 'Categories', path: '/categories', icon: FolderKanban },
   { label: 'Reports', path: '/reports', icon: ChartNoAxesCombined },
 ]

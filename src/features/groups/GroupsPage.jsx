@@ -107,9 +107,11 @@ function ActiveGroups({ userId, identity, justActivated, writable, projection })
   useEffect(() => { clearPendingActivation(userId) }, [userId])
   return <div className="space-y-6">
     <Card className="p-5 sm:p-6">
-      {justActivated && <p role="status" className="mb-5 rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">Groups is active.</p>}
-      <h2 className="mb-4 text-lg font-semibold text-ink">Your Groups identity</h2>
-      <GroupIdentityCard identity={identity} />
+      {justActivated && <p role="status" className="mb-5 rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">Groups is active. Copy your user code, then create or join a group below.</p>}
+      <details open={justActivated || undefined}>
+        <summary className="min-h-11 cursor-pointer text-lg font-semibold text-ink">Your Groups identity</summary>
+        <GroupIdentityCard identity={identity} />
+      </details>
       {projection && <Link to="/groups/reconciliation" className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">
         Review personal reconciliation
       </Link>}

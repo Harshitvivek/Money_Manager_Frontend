@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { X } from 'lucide-react'
+import { ArrowLeftRight, Ellipsis, LayoutDashboard, UsersRound, X } from 'lucide-react'
+import { NavLink, useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar.jsx'
 
-function MobileNavigation({ open, onClose }) {
+function MobileNavigation({ open, onOpen, onClose, groupWorkspace }) {
   const dialogRef = useRef(null)
+  const { pathname } = useLocation()
+  const moreActive = !['/dashboard', '/transactions', '/groups'].some((path) => pathname === path || pathname.startsWith(`${path}/`))
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -13,7 +16,7 @@ function MobileNavigation({ open, onClose }) {
 
   useEffect(() => {
     if (!open) return
-    const desktop = window.matchMedia('(min-width: 64rem)')
+    const desktop = window.matchMedia('(min-width: 48rem)')
     const closeOnDesktop = () => {
       if (desktop.matches) onClose()
     }
@@ -22,7 +25,21 @@ function MobileNavigation({ open, onClose }) {
     return () => desktop.removeEventListener('change', closeOnDesktop)
   }, [open, onClose])
 
-  return (
+  return <>
+    {!groupWorkspace && <nav aria-label="Primary navigation" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-white px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden">
+      {[
+        ['Home', '/dashboard', LayoutDashboard], ['Activity', '/transactions', ArrowLeftRight], ['Groups', '/groups', UsersRound],
+      ].map(([label, path, Icon]) => <NavLink key={path} to={path}
+        className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand ${isActive ? 'text-brand-dark' : 'text-muted'}`}>
+        <Icon size={20} aria-hidden="true" />{label}
+      </NavLink>)}
+      <button type="button" onClick={onOpen}
+        aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={open}
+        aria-current={moreActive ? 'page' : undefined}
+        className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand ${moreActive ? 'text-brand-dark' : 'text-muted'}`}>
+        <Ellipsis size={20} aria-hidden="true" />More
+      </button>
+    </nav>}
     <dialog
       ref={dialogRef}
       id="mobile-navigation"
@@ -40,7 +57,7 @@ function MobileNavigation({ open, onClose }) {
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
-      className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none overflow-visible bg-white p-0 lg:hidden"
+      className="motion-panel fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none overflow-visible bg-white p-0 md:hidden"
     >
       <button
         type="button"
@@ -50,9 +67,9 @@ function MobileNavigation({ open, onClose }) {
       >
         <X size={20} aria-hidden="true" />
       </button>
-      <Sidebar onNavigate={onClose} />
+      <Sidebar onNavigate={onClose} more />
     </dialog>
-  )
+  </>
 }
 
 export default MobileNavigation

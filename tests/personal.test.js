@@ -4,7 +4,7 @@ import axios from 'axios'
 import { stringify } from 'lossless-json'
 import { apiClient } from '../src/api/client.js'
 import { capabilitiesSchema, operationPreviewSchema, recentTransactionsSchema, financialComponentSchema, personalOperationSchema } from '../src/api/financialSchemas.js'
-import { getPersonalDebt, getPersonalOperation, operationBody, previewPersonalOperation, writeDebtPayment } from '../src/api/personal.api.js'
+import { getPersonalDebt, getPersonalDebtHistory, getPersonalDebtSummary, getPersonalOperation, operationBody, previewPersonalOperation, writeDebtPayment } from '../src/api/personal.api.js'
 import { getTransaction } from '../src/api/transaction.api.js'
 import { absoluteCurrency, subtractCurrency, sumCurrency, toMinorUnits } from '../src/utils/currency.js'
 import {
@@ -28,6 +28,26 @@ const operationJson = '{"operationId":5,"transactionId":50,"kind":"I_PAID_FOR_OT
   + '"debts":[{"debtRef":"origin:9","personAccountId":7,"originDirection":"RECEIVABLE","direction":"RECEIVABLE","signedOutstanding":600.00,"revision":0}],"createdAt":"2026-03-01T00:00:00Z","updatedAt":"2026-03-01T00:00:00Z"}'
 const debtJson = '{"debtRef":"origin:9","originKind":"DIRECT","operationId":5,"transactionId":50,"personAccountId":7,"personAccountName":"Asha","groupId":null,"groupPositionId":null,"revision":0,"sourceRevision":0,"direction":"RECEIVABLE","amount":600.00,"signedOutstanding":600.00,"transactionDate":"2026-03-01"}'
 const paymentJson = `{"paymentId":3,"debtRef":"origin:9","transactionId":51,"direction":"RECEIVED","amount":300.00,"moneyAccountId":1,"personAccountId":7,"transactionDate":"2026-03-02","description":null,"positionRevision":1,"debt":${debtJson},"createdAt":"2026-03-02T00:00:00Z"}`
+
+test('debt summary and history use separate bounded owner-scoped reads', async () => {
+  const old = apiClient.defaults.adapter
+  const seen = []
+  apiClient.defaults.adapter = async (config) => {
+    seen.push(config)
+    const body = config.url.endsWith('/summary') ? debtJson
+      : '{"items":[{"eventKind":"PAYMENT","signedAmount":-300.00,"positionRevision":1,"operationRevision":0,"transactionId":51,"paymentId":3,"effectiveDate":"2026-03-02","createdAt":"2026-03-02T00:00:00Z"}],"page":1,"size":1,"totalElements":2,"totalPages":2}'
+    return { status: 200, config, headers: {}, data: `{"success":true,"data":${body}}` }
+  }
+  try {
+    assert.equal((await getPersonalDebtSummary('origin:9')).signedOutstanding, '600.00')
+    const page = await getPersonalDebtHistory('origin:9', { page: 1, size: 1 })
+    assert.equal(page.items[0].signedAmount, '-300.00')
+    assert.equal(page.items[0].paymentId, '3')
+    assert.deepEqual(seen.map((request) => request.url), ['/personal-debts/origin:9/summary', '/personal-debts/origin:9/history'])
+    assert.deepEqual(seen[1].params, { page: 1, size: 1 })
+    await assert.rejects(getPersonalDebtHistory('../x'), /Invalid debt reference/)
+  } finally { apiClient.defaults.adapter = old }
+})
 
 test('currency helpers are exact at the documented maximum and reject sub-paise input', () => {
   assert.equal(sumCurrency(['0.10', '0.20']), '0.30')

@@ -233,13 +233,16 @@ export const personalDebtPageSchema = z.object({
   items: z.array(personalDebtSchema), page: count, size: count, totalElements: count, totalPages: count,
 })
 
+const debtEventSchema = z.object({
+  eventKind: z.enum(['ORIGIN', 'CORRECTION_ADJUSTMENT', 'REVERSAL_ADJUSTMENT', 'PAYMENT']),
+  signedAmount: money, positionRevision: count, operationRevision: count, transactionId: id.nullable(),
+  paymentId: id.nullable(), effectiveDate: date, createdAt: z.iso.datetime(),
+})
 export const personalDebtDetailSchema = z.object({
-  debt: personalDebtSchema,
-  history: z.array(z.object({
-    eventKind: z.enum(['ORIGIN', 'CORRECTION_ADJUSTMENT', 'REVERSAL_ADJUSTMENT', 'PAYMENT']),
-    signedAmount: money, positionRevision: count, operationRevision: count, transactionId: id.nullable(),
-    paymentId: id.nullable(), effectiveDate: date, createdAt: z.iso.datetime(),
-  })),
+  debt: personalDebtSchema, history: z.array(debtEventSchema),
+})
+export const personalDebtHistoryPageSchema = z.object({
+  items: z.array(debtEventSchema), page: count, size: count, totalElements: count, totalPages: count,
 })
 
 export const debtPaymentSchema = z.object({

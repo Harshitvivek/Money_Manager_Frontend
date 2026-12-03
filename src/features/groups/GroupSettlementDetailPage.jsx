@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -185,10 +185,19 @@ function SettlementView({ group, settlement, enabled, projectionEnabled, operati
   const [message, setMessage] = useState(null)
   const [notice, setNotice] = useState(null)
   const lock = useRef(false)
+  const heading = useRef(null)
   const options = responseOptions(settlement, settlement.positionKind, me)
   const blocked = operation.busy || Boolean((operation.pending && !operation.pending.definitive) || operation.storageError)
   const business = settlement.positionKind === 'BUSINESS_CLAIM'
   const representing = settlement.proposer.representedParty === 'BUSINESS'
+
+  useEffect(() => {
+    if (dialog || (!notice && !message)) return undefined
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [dialog, message, notice])
 
   const onFailure = (failure) => {
     setNotice(null)
@@ -220,7 +229,7 @@ function SettlementView({ group, settlement, enabled, projectionEnabled, operati
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-muted">{kindLabel(settlement.positionKind, settlement.direction)} · {group.name}</p>
-          <h2 className="mt-1 break-words text-xl font-semibold text-ink">{paymentPhrase(settlement, me)}</h2>
+          <h2 ref={heading} tabIndex={-1} className="mt-1 break-words text-xl font-semibold text-ink">{paymentPhrase(settlement, me)}</h2>
         </div>
         <StateBadge state={settlement.state} />
       </div>

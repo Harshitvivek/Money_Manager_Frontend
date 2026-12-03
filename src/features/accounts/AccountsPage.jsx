@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { listAccounts } from '../../api/account.api.js'
-import { getDashboardAccounts } from '../../api/dashboard.api.js'
+import { getDashboardAccounts, getDashboardSummary } from '../../api/dashboard.api.js'
 import Badge from '../../components/common/Badge.jsx'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
@@ -13,6 +13,7 @@ import Pagination from '../../components/common/Pagination.jsx'
 import Select from '../../components/common/Select.jsx'
 import PageHeader from '../../components/layout/PageHeader.jsx'
 import DashboardResult from '../dashboard/DashboardResult.jsx'
+import FinancialSummary from '../dashboard/FinancialSummary.jsx'
 import { dashboardKeys } from '../dashboard/dashboardKeys.js'
 import AccountBalance from './AccountBalance.jsx'
 import AccountForm from './AccountForm.jsx'
@@ -28,6 +29,7 @@ function AccountsPage() {
   const params = { ...filters, size: 12 }
   for (const key of ['accountGroup', 'accountType', 'status', 'search']) if (!params[key]) delete params[key]
   const accounts = useQuery({ queryKey: accountKeys.list(params), queryFn: ({ signal }) => listAccounts({ params, signal }), staleTime: 30_000, retry: 1 })
+  const summary = useQuery({ queryKey: dashboardKeys.summary(), queryFn: ({ signal }) => getDashboardSummary({ signal }), staleTime: 60_000, retry: 1 })
   const balances = useQuery({
     queryKey: dashboardKeys.accounts(), queryFn: ({ signal }) => getDashboardAccounts({ signal }),
     enabled: filters.accountGroup !== 'CUSTOM', staleTime: 60_000, retry: 1,
@@ -38,6 +40,10 @@ function AccountsPage() {
   return <div className="space-y-6">
     <PageHeader title="Accounts" description="Manage money, people and tracking accounts. Archived accounts remain in your history."
       actions={<Button onClick={() => setCreating(true)}><Plus size={18} /> Create account</Button>} />
+    <section aria-label="Personal account summary">
+      <DashboardResult query={summary} label="account summary">{(data) => <FinancialSummary data={data} />}</DashboardResult>
+      <p className="mt-2 text-xs text-muted">Includes archived personal accounts; group balances and tracking-only accounts are separate.</p>
+    </section>
     <div className="flex flex-wrap gap-2" role="group" aria-label="Account groups">
       {groups.map(([group, label]) => <Button key={group} variant={filters.accountGroup === group ? 'primary' : 'secondary'} aria-pressed={filters.accountGroup === group}
         onClick={() => change({ accountGroup: group, accountType: '' })}>{label}</Button>)}

@@ -169,7 +169,7 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
   const actionClass = 'flex min-h-11 flex-1 items-center justify-center rounded-xl px-3 text-sm font-semibold'
   return <div className="xl:grid xl:grid-cols-[14rem_minmax(0,1fr)] xl:gap-6">
     <GroupSidebar userId={userId} groupId={group.id} />
-    <div className="min-w-0 pb-24 md:pb-0">
+    <div className="min-w-0 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       <div className="sticky top-18 z-10 -mx-5 mb-4 border-b border-line bg-white px-5 shadow-sm sm:-mx-8 sm:px-8 lg:-mx-10 lg:px-10 xl:mx-0 xl:rounded-xl xl:px-4">
         <div className="flex min-h-12 items-center justify-between gap-3">
           <div className="min-w-0"><Link to="/groups" className="text-xs font-medium text-brand">Groups</Link>
@@ -198,7 +198,7 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
         </div>
         <nav aria-label="Group sections" className="grid grid-cols-4">
           {tabs.map((name) => <Link key={name} to={`?tab=${name}`} aria-current={tab === name ? 'page' : undefined}
-            className={`flex min-h-11 items-center justify-center border-b-2 text-xs font-semibold capitalize sm:text-sm ${tab === name ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink'}`}>{name}</Link>)}
+            className={`motion-tab flex min-h-11 items-center justify-center border-b-2 text-xs font-semibold capitalize sm:text-sm ${tab === name ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink'}`}>{name}</Link>)}
         </nav>
       </div>
       <div className="space-y-4">

@@ -6,7 +6,7 @@ import { capabilitiesSchema } from '../src/api/financialSchemas.js'
 import { groupExpenseBody } from '../src/api/groupExpense.api.js'
 import { emptyExpenseForm, expenseFormSchema, expensePayload } from '../src/features/groups/groupExpenseForm.js'
 import {
-  acceptInviteLink, createGroup, createInviteLink, getGroup, inviteMember, listGroups, listMembers, previewInviteLink,
+  acceptInviteLink, createGroup, createInviteLink, getGroup, inviteMember, listGroups, listGroupOverview, listMembers, previewInviteLink,
   transferOwnership,
 } from '../src/api/groupMembership.api.js'
 import { safeReturnPath } from '../src/app/returnPath.js'
@@ -82,6 +82,26 @@ test('group responses are strictly validated and reject undocumented fields such
     await assert.rejects(listMembers(5, { size: 101 }), /Invalid page/)
     assert.equal(calls.length, before)
   })
+})
+
+test('group overview reads one page and preserves exact signed balances and identifiers', async () => {
+  const original = apiClient.defaults.adapter
+  const requests = []
+  apiClient.defaults.adapter = async (config) => {
+    requests.push(config)
+    const body = JSON.stringify({ success: true, data: {
+      items: [{ group: group({ id: '9007199254740993' }), netOutstanding: '-9007199254740993.45', latestActivity: null }],
+      page: 0, size: 20, totalElements: 1, totalPages: 1,
+    } }).replace('"9007199254740993"', '9007199254740993').replace('"-9007199254740993.45"', '-9007199254740993.45')
+    return { data: body, status: 200, config, headers: {} }
+  }
+  try {
+    const page = await listGroupOverview({ page: 0, size: 20 })
+    assert.equal(page.items[0].group.id, '9007199254740993')
+    assert.equal(page.items[0].netOutstanding, '-9007199254740993.45')
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].url, '/groups/overview')
+  } finally { apiClient.defaults.adapter = original }
 })
 
 test('membership writes send exactly the documented bodies', async () => {

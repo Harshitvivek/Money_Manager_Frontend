@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { getPersonalDebt } from '../../api/personal.api.js'
+import { getPersonalDebtSummary } from '../../api/personal.api.js'
 import Button from '../../components/common/Button.jsx'
 import Input from '../../components/common/Input.jsx'
 import Modal from '../../components/common/Modal.jsx'
@@ -37,7 +37,7 @@ function DebtPaymentForm({ debt, onSubmit, onClose }) {
     setMessage(null)
     let writing = false
     try {
-      const current = (await getPersonalDebt(debt.debtRef)).debt
+      const current = await getPersonalDebtSummary(debt.debtRef)
       if (current.revision !== debt.revision || compareCurrency(current.signedOutstanding, debt.signedOutstanding) !== 0) {
         void client.invalidateQueries({ queryKey: personalKeys.all })
         setMessage('This debt changed since it was loaded. Close the form and review the current outstanding amount.')

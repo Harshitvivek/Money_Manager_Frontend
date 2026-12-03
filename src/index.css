@@ -21,6 +21,10 @@
   background: var(--color-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  --motion-feedback: 140ms;
+  --motion-panel: 210ms;
+  --motion-confirmed: 220ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
 body {
@@ -39,4 +43,61 @@ button:not(:disabled), select:not(:disabled) {
 
 dialog::backdrop {
   background: rgb(13 31 25 / 48%);
+}
+
+.motion-feedback {
+  transition: background-color var(--motion-feedback) var(--motion-ease),
+    color var(--motion-feedback) var(--motion-ease),
+    transform var(--motion-feedback) var(--motion-ease);
+}
+
+.motion-feedback:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.motion-tab {
+  transition: color var(--motion-feedback) var(--motion-ease),
+    border-color var(--motion-feedback) var(--motion-ease);
+}
+
+dialog.motion-panel[open] {
+  animation: panel-enter var(--motion-panel) var(--motion-ease) both;
+}
+
+.motion-feed-entry {
+  display: inline-block;
+  animation: feed-enter var(--motion-confirmed) var(--motion-ease) both;
+}
+
+.motion-balance-confirmed {
+  animation: balance-confirmed var(--motion-confirmed) var(--motion-ease);
+}
+
+@keyframes panel-enter {
+  from { opacity: 0.96; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes feed-enter {
+  from { opacity: 0.75; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes balance-confirmed {
+  from { background-color: var(--color-brand-soft); }
+  to { background-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-feedback: 0ms;
+    --motion-panel: 0ms;
+    --motion-confirmed: 0ms;
+  }
+  dialog.motion-panel[open], .motion-feed-entry, .motion-balance-confirmed {
+    animation: none;
+  }
+  .motion-feedback:active:not(:disabled) {
+    transform: none;
+  }
 }

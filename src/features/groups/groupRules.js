@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ApiError } from '../../api/errors.js'
 import {
-  getGroup, listActivity, listGroupInvitations, listGroups, listInbox, listInviteLinks, listMembers,
+  getGroup, listActivity, listGroupInvitations, listGroups, listGroupOverview, listInbox, listInviteLinks, listMembers,
 } from '../../api/groupMembership.api.js'
 import { useAuthStore } from '../../store/auth.store.js'
 import { positiveLongId } from '../../utils/longId.js'
@@ -19,6 +19,7 @@ const sub = (userId, groupId, name, ...rest) => [...groupKeys.group(userId, grou
 
 export const groupQueries = {
   list: (userId, page) => ({ queryKey: groupKeys.list(userId, page), queryFn: ({ signal }) => listGroups({ page, size: pageSize, signal }) }),
+  overview: (userId, page) => ({ queryKey: [...groupKeys.all(userId), 'overview', page], queryFn: ({ signal }) => listGroupOverview({ page, size: pageSize, signal }) }),
   inbox: (userId, page) => ({ queryKey: groupKeys.inbox(userId, page), queryFn: ({ signal }) => listInbox({ page, size: pageSize, signal }) }),
   detail: (userId, groupId) => ({
     queryKey: [...groupKeys.group(userId, groupId), 'detail'], queryFn: ({ signal }) => getGroup(groupId, { signal }),
