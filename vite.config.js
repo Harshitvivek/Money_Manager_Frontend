@@ -29,7 +29,7 @@ const pwa = VitePWA({
   },
   // Only the static app shell is cached; API responses and financial data always come from the network.
   workbox: {
-    globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+    globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
     navigateFallback: '/index.html',
     navigateFallbackDenylist: [/^\/api\//],
     cleanupOutdatedCaches: true,

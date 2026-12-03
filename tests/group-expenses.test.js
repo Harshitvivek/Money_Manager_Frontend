@@ -12,7 +12,7 @@ import {
   correctionMembers, correctionPayload, emptyExpenseForm, expenseFormSchema, expensePayload, formFromExpense, mapExpenseFieldErrors,
   mergeParticipants, previewPayload, reasonSchema, reversalPayload, splitProgress,
 } from '../src/features/groups/groupExpenseForm.js'
-import { activityDayKey, activityTitle, relativeActivityDay } from '../src/features/groups/groupActivityFormat.js'
+import { activityDayKey, activityTitle, balanceLabel, relativeActivityDay } from '../src/features/groups/groupActivityFormat.js'
 import { netDirection, owesBack, owesPhrase, partyLabel } from '../src/features/groups/groupExpenseFormat.js'
 import { rememberExpenseFocus, restoreExpenseFocus } from '../src/features/groups/groupExpenseNavigation.js'
 import { canChangeExpense, expenseKindOf, expensePostingEnabled, groupExpenseQueries } from '../src/features/groups/groupExpenseQueries.js'
@@ -46,6 +46,14 @@ test('activity titles distinguish expense changes and settlement states', () => 
   assert.equal(activityTitle({ kind: 'SETTLEMENT', status: 'CONFIRMED' }), 'Settlement confirmed')
   assert.equal(activityTitle({ kind: 'SETTLEMENT', status: 'REJECTED' }), 'Settlement rejected')
   assert.equal(activityTitle({ kind: 'SETTLEMENT', status: 'NEW_STATE' }), 'Settlement updated')
+})
+
+test('overall balance labels distinguish shared and business direction', () => {
+  assert.equal(balanceLabel('SHARED_EXPENSES', 1), 'You’re owed overall')
+  assert.equal(balanceLabel('SHARED_EXPENSES', -1), 'You owe overall')
+  assert.equal(balanceLabel('SHARED_EXPENSES', 0), 'Settled up overall')
+  assert.equal(balanceLabel('BUSINESS_EXPENSES', 1), 'Business owes you')
+  assert.equal(balanceLabel('BUSINESS_EXPENSES', -1), 'You owe the business')
 })
 
 const members = [{ id: 11, username: 'asha' }, { id: 12, username: 'ravi' }, { id: 13, username: 'meera' }]

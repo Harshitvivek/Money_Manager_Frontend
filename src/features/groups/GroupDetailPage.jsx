@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Archive, ArrowLeft, Briefcase, History, MoreHorizontal, UsersRound } from 'lucide-react'
+import { Archive, ArrowLeft, Briefcase, History, MoreHorizontal, Plus, UsersRound } from 'lucide-react'
+import groupSuitcase from '../../assets/group-suitcase.webp'
 import { archiveGroup, leaveGroup, restoreGroup } from '../../api/groupMembership.api.js'
 import Badge from '../../components/common/Badge.jsx'
 import Button from '../../components/common/Button.jsx'
@@ -172,20 +173,16 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
   return <div className="xl:grid xl:grid-cols-[14rem_minmax(0,1fr)] xl:gap-6">
     <GroupSidebar userId={userId} groupId={group.id} />
     <div className="min-w-0 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
-      <div className="group-workspace-header sticky top-0 z-10 -mx-5 mb-4 border-b border-line bg-white px-5 shadow-sm sm:-mx-8 sm:px-8 md:top-18 lg:-mx-10 lg:px-10 xl:mx-0 xl:rounded-xl xl:px-4">
-        <div className="flex min-h-16 items-center gap-2">
-          <Link to="/groups" className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg pr-1 text-xs font-semibold text-brand hover:text-brand-dark">
-            <ArrowLeft size={17} aria-hidden="true" /> Groups
+      <div className="group-masthead -mx-5 px-5 sm:-mx-8 sm:px-8 lg:-mx-10 lg:px-10 xl:mx-0 xl:rounded-t-xl xl:px-4">
+        <div className="flex min-h-11 items-center gap-2">
+          <Link to="/groups" aria-label="Back to Groups" className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1 rounded-lg text-sm font-semibold text-ink hover:text-brand">
+            <ArrowLeft size={20} aria-hidden="true" /><span className="hidden md:inline">Groups</span>
           </Link>
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
-            <Briefcase size={20} aria-hidden="true" />
-          </span>
-          <h1 title={group.name} className="group-workspace-title min-w-0 flex-1 truncate text-xl font-semibold">{group.name}</h1>
-          <div className="hidden gap-2 md:flex">
-            {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} ${expenseAction}`}>Add expense</Link>}
-            <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} ${settlementAction}`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
+          <div className="hidden flex-1 justify-end gap-2 md:flex">
+            {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} ${expenseAction} md:flex-none md:px-4`}>Add expense</Link>}
+            <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} ${settlementAction} md:flex-none md:px-4`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
           </div>
-          <details className="relative" onKeyDown={(event) => {
+          <details className="relative ml-auto md:ml-0" onKeyDown={(event) => {
             if (event.key === 'Escape' && event.currentTarget.open) {
               event.preventDefault()
               event.currentTarget.open = false
@@ -203,11 +200,17 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
             </div>
           </details>
         </div>
-        <nav aria-label="Group sections" className="group-tabs mb-3 grid grid-cols-4">
-          {tabs.map((name) => <Link key={name} to={`?tab=${name}`} aria-current={tab === name ? 'page' : undefined}
-            className="group-tab motion-tab flex min-h-11 min-w-0 items-center justify-center rounded-full text-xs font-semibold capitalize sm:text-sm">{name}</Link>)}
-        </nav>
+        <div className="flex min-h-24 items-center justify-between gap-3 pb-3">
+          <h1 className="group-workspace-title min-w-0 flex-1 break-words text-[2rem] font-semibold leading-tight">{group.name}</h1>
+          {group.type === 'SHARED_EXPENSES'
+            ? <img src={groupSuitcase} alt="" width="100" height="100" className="size-25 shrink-0 object-contain" />
+            : <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><Briefcase size={32} aria-hidden="true" /></span>}
+        </div>
       </div>
+      <nav aria-label="Group sections" className="group-tabs sticky top-0 z-10 -mx-5 mb-4 grid grid-cols-4 gap-1.5 bg-canvas px-5 py-3 sm:-mx-8 sm:px-8 md:top-18 lg:-mx-10 lg:px-10 xl:mx-0 xl:px-4">
+        {tabs.map((name) => <Link key={name} to={`?tab=${name}`} aria-current={tab === name ? 'page' : undefined}
+          className="group-tab motion-tab flex min-h-11 min-w-0 items-center justify-center rounded-full text-xs font-semibold capitalize sm:text-sm">{name}</Link>)}
+      </nav>
       <div className="space-y-4">
         <GroupPending />
         {restricted && <p role="status" className="rounded-xl bg-canvas p-3 text-sm">You {me.status === 'LEFT' ? 'left' : 'were removed from'} this group. Only your participation, balances and settlements are visible.</p>}
@@ -238,9 +241,10 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
       </div>
       <ExpenseQuickDialog userId={userId} group={group} expenseId={expenseId} onClose={closeExpense}
         groupReturn={groupReturn} remember={rememberExpense} />
-      <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-line bg-white px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
-        {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} ${expenseAction}`}>Add expense</Link>}
-        <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} ${settlementAction}`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
+      <div className="group-action-bar fixed inset-x-0 bottom-0 z-20 flex gap-2 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
+        {canPost && <Link to={`/groups/${group.id}/expenses/new`} className={`${actionClass} group-action group-action-secondary`}>
+          <Plus size={18} aria-hidden="true" /> Add expense</Link>}
+        <Link to={`/groups/${group.id}/settlements`} className={`${actionClass} group-action ${settlementsOn ? 'group-action-primary' : 'group-action-secondary'}`}>{settlementsOn ? 'Settle' : 'Payments'}</Link>
       </div>
     </div>
   </div>
