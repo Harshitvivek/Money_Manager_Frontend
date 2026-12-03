@@ -34,9 +34,9 @@ function BalanceSummary({ userId, group }) {
   return <div className="rounded-xl bg-brand-soft">
     <DashboardResult query={query} label="your balance">{({ netOutstanding }) => {
       const { sign, amount } = netDirection(netOutstanding)
-      return <Link to="?tab=balances" className="group-balance-strip flex min-h-14 items-center justify-between gap-3 rounded-xl px-4 py-3 text-ink focus-visible:outline-2 focus-visible:outline-brand">
-        <span className="min-w-0 text-base font-semibold">{balanceLabel(group.type, sign)}</span>
-        <span className="min-w-0 break-all text-right text-xl font-semibold"><DashboardAmount amount={amount} tone="neutral" /></span>
+      return <Link to="?tab=balances" className="group-balance-strip flex min-h-14 items-center justify-between gap-2 rounded-xl px-3 py-3 text-ink focus-visible:outline-2 focus-visible:outline-brand">
+        <span className="min-w-0 flex-1 text-[15px] font-semibold">{balanceLabel(group.type, sign)}</span>
+        <span className="max-w-[55%] shrink-0 break-all text-right text-[1.375rem] font-semibold"><DashboardAmount amount={amount} tone="neutral" /></span>
       </Link>
     }}</DashboardResult>
   </div>

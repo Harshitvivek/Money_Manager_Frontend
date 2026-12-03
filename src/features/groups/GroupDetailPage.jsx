@@ -200,10 +200,10 @@ function Workspace({ userId, group, writable, canPost, settlementsOn, reportsOn 
             </div>
           </details>
         </div>
-        <div className="flex min-h-24 items-center justify-between gap-3 pb-3">
-          <h1 className="group-workspace-title min-w-0 flex-1 break-words text-[2rem] font-semibold leading-tight">{group.name}</h1>
+        <div className="flex min-h-24 items-center justify-between gap-2 pb-3">
+          <h1 className="group-workspace-title min-w-0 flex-1 break-words text-[1.875rem] font-medium leading-tight sm:text-[2rem]">{group.name}</h1>
           {group.type === 'SHARED_EXPENSES'
-            ? <img src={groupSuitcase} alt="" width="100" height="100" className="size-25 shrink-0 object-contain" />
+            ? <img src={groupSuitcase} alt="" width="100" height="100" className="size-24 shrink-0 self-end object-contain -translate-y-1" />
             : <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><Briefcase size={32} aria-hidden="true" /></span>}
         </div>
       </div>

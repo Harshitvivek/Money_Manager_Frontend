@@ -87,7 +87,23 @@ dialog::backdrop {
 }
 
 .groups-theme .group-masthead {
-  background: linear-gradient(150deg, #f7e4d3, var(--color-canvas) 75%);
+  position: relative;
+  background: var(--color-canvas);
+}
+
+.groups-theme .group-masthead::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgb(251 241 230 / 90%), rgb(251 241 230 / 60%) 48%, rgb(251 241 230 / 38%)),
+    url("./assets/group-plaster.webp") right bottom 4px / auto 100% no-repeat;
+  mask-image: linear-gradient(#000 80%, transparent);
+}
+
+.groups-theme .group-masthead > * {
+  position: relative;
 }
 
 .groups-theme .group-tabs {
