@@ -1,6 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { getMonthlySummary } from '../../api/dashboard.api.js'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
 import Input from '../../components/common/Input.jsx'
@@ -9,7 +8,7 @@ import SkeletonLoader from '../../components/common/SkeletonLoader.jsx'
 import { isZeroCurrency } from '../../utils/currency.js'
 import DashboardAmount from './DashboardAmount.jsx'
 import DashboardResult from './DashboardResult.jsx'
-import { dashboardKeys } from './dashboardKeys.js'
+import { dashboardQueries } from './dashboardQueries.js'
 
 const months = Array.from({ length: 12 }, (_, index) =>
   new Intl.DateTimeFormat('en-IN', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, index, 1))),
@@ -38,12 +37,7 @@ function PeriodFilter({ initialPeriod, onApply }) {
 
 function MonthlyActivity() {
   const [period, setPeriod] = useState(null)
-  const query = useQuery({
-    queryKey: dashboardKeys.monthly(period),
-    queryFn: ({ signal }) => getMonthlySummary({ signal, params: period ?? undefined }),
-    staleTime: 60_000,
-    retry: 1,
-  })
+  const query = useQuery(dashboardQueries.monthly(period))
   const filterPeriod = period ?? query.data
 
   function applyPeriod(next) {

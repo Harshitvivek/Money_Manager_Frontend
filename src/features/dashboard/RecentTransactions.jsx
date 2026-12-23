@@ -1,19 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { getRecentTransactions } from '../../api/dashboard.api.js'
 import Card from '../../components/common/Card.jsx'
 import EmptyState from '../../components/common/EmptyState.jsx'
 import TransactionRow from '../transactions/TransactionRow.jsx'
 import DashboardResult from './DashboardResult.jsx'
-import { dashboardKeys } from './dashboardKeys.js'
+import { dashboardQueries } from './dashboardQueries.js'
 
 function RecentTransactions() {
-  const query = useQuery({
-    queryKey: dashboardKeys.recent(),
-    queryFn: ({ signal }) => getRecentTransactions({ signal }),
-    staleTime: 60_000,
-    retry: 1,
-  })
+  const query = useQuery(dashboardQueries.recent())
 
   return (
     <Card className="overflow-hidden">

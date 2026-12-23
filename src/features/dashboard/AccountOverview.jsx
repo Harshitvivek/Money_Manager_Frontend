@@ -1,14 +1,12 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { getDashboardAccounts } from '../../api/dashboard.api.js'
-import { getCustomAccounts } from '../../api/account.api.js'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
 import Pagination from '../../components/common/Pagination.jsx'
 import DashboardAmount from './DashboardAmount.jsx'
 import DashboardResult from './DashboardResult.jsx'
-import { dashboardKeys } from './dashboardKeys.js'
+import { dashboardQueries } from './dashboardQueries.js'
 
 function FinancialAccounts({ title, accounts }) {
   return (
@@ -30,18 +28,8 @@ function FinancialAccounts({ title, accounts }) {
 
 function AccountOverview() {
   const [page, setPage] = useState(0)
-  const accounts = useQuery({
-    queryKey: dashboardKeys.accounts(),
-    queryFn: ({ signal }) => getDashboardAccounts({ signal }),
-    staleTime: 60_000,
-    retry: 1,
-  })
-  const custom = useQuery({
-    queryKey: dashboardKeys.customAccounts(page),
-    queryFn: ({ signal }) => getCustomAccounts({ page, signal }),
-    staleTime: 60_000,
-    retry: 1,
-  })
+  const accounts = useQuery(dashboardQueries.accounts())
+  const custom = useQuery(dashboardQueries.customAccounts(page))
 
   return (
     <Card className="overflow-hidden">

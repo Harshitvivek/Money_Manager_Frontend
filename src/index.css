@@ -48,6 +48,411 @@ dialog::backdrop {
   background: rgb(13 31 25 / 48%);
 }
 
+.signin-page {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: clamp(1.25rem, 4vw, 4rem);
+  background: #f5f2ea;
+}
+
+.signin-shell {
+  display: grid;
+  width: 100%;
+  max-width: 70rem;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  overflow: hidden;
+  border: 1px solid #e5e5db;
+  border-radius: 1.75rem;
+  background: var(--color-surface);
+  box-shadow: 0 24px 80px rgb(27 49 34 / 8%);
+}
+
+.signin-brand {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 2.5rem;
+  background-color: var(--color-brand-dark);
+  background-image: radial-gradient(rgb(255 255 255 / 9%) 0.8px, transparent 0.8px);
+  background-size: 15px 15px;
+  color: #fffdf6;
+}
+
+.signin-brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.signin-wallet {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 0.9rem;
+  background: rgb(255 255 255 / 8%);
+}
+
+.signin-brand-tagline {
+  display: block;
+  margin-top: 0.2rem;
+  color: #d3e6da;
+  font-size: 0.7rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.signin-brand-story {
+  margin-top: 3.75rem;
+}
+
+.signin-eyebrow {
+  color: #bed6c5;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+}
+
+.signin-brand-story h2 {
+  margin: 0.9rem 0 1.1rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2rem, 3.2vw, 2.7rem);
+  font-weight: 400;
+  line-height: 1.16;
+  letter-spacing: -0.035em;
+}
+
+.signin-brand-story > p:last-child {
+  max-width: 20rem;
+  color: #d3e6da;
+  font-size: 0.85rem;
+  line-height: 1.8;
+}
+
+.signin-brand-footnote {
+  margin-top: auto;
+  padding-top: 2rem;
+  color: #bed6c5;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+}
+
+.signin-ledger-scene {
+  position: relative;
+  margin: 2.75rem 0.25rem 1rem;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.signin-ledger-paper, .signin-ledger {
+  border: 1px solid #e1dfd1;
+  border-radius: 0.65rem;
+  background: #faf8f0;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 10%);
+}
+
+.signin-ledger-paper {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.signin-ledger-paper-back {
+  transform: rotate(-7deg);
+  background: #b7c8b7;
+  border-color: #b7c8b7;
+}
+
+.signin-ledger-paper-middle {
+  transform: rotate(4deg) translate(4px, -2px);
+  background: #dedfd1;
+}
+
+.signin-ledger {
+  position: relative;
+  transform: rotate(-2deg);
+  padding: 1.35rem 1.5rem 1rem;
+  color: #233e31;
+}
+
+.signin-ledger-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid #e1dfd1;
+  padding-bottom: 0.75rem;
+  font-size: 0.65rem;
+  font-weight: 650;
+}
+
+.signin-ledger-heading > span:last-child {
+  color: #647869;
+  font-size: 0.55rem;
+  letter-spacing: 0.12em;
+}
+
+.signin-ledger-label {
+  margin-top: 1rem;
+  color: #5b7060;
+  font-size: 0.65rem;
+}
+
+.signin-ledger-total {
+  margin-top: 0.2rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2rem;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+
+.signin-ledger-note {
+  margin-top: 0.3rem;
+  color: #647869;
+  font-size: 0.6rem;
+}
+
+.signin-ledger-chart {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin-top: 1rem;
+  background: repeating-linear-gradient(to top, transparent 0, transparent 29px, #e5e5d9 29px, #e5e5d9 30px);
+}
+
+.signin-ledger-column {
+  min-width: 0;
+  text-align: center;
+  font-size: 0.6rem;
+  color: #5b7060;
+}
+
+.signin-ledger-track {
+  display: flex;
+  height: 5.2rem;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0.15rem;
+}
+
+.signin-ledger-bar {
+  display: block;
+  width: 100%;
+  max-width: 1.65rem;
+  border-radius: 0.2rem 0.2rem 0 0;
+  background: #aec4a8;
+  transform-origin: bottom;
+  animation: signin-bar-enter 360ms var(--motion-ease) backwards;
+}
+
+.signin-ledger-bar-current {
+  background: var(--color-brand);
+}
+
+.signin-ledger-column > span {
+  display: block;
+  padding-top: 0.45rem;
+  background: #faf8f0;
+}
+
+.signin-ledger-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  border-top: 1px solid #e1dfd1;
+  padding-top: 0.65rem;
+  color: #647869;
+  font-size: 0.5rem;
+}
+
+.signin-form-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4rem clamp(2rem, 5vw, 4.5rem) 2rem;
+}
+
+.signin-form-inner {
+  width: 100%;
+  max-width: 24rem;
+  margin: auto;
+  animation: signin-form-enter 320ms var(--motion-ease) backwards;
+}
+
+.signin-form-eyebrow {
+  margin-bottom: 1.25rem;
+  color: var(--color-muted);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  line-height: 1.6;
+}
+
+.signin-form-panel h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.5rem, 4vw, 3.25rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+
+.signin-description {
+  margin-top: 1rem;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.75;
+}
+
+.signin-form-panel input {
+  min-height: 3.1rem;
+  background: #fdfdfb;
+}
+
+.signin-submit {
+  min-height: 3.2rem;
+  margin-top: 0.5rem;
+  box-shadow: 0 4px 10px rgb(22 117 87 / 12%);
+}
+
+.signin-submit-arrow {
+  transition: transform 160ms var(--motion-ease);
+}
+
+.signin-submit:not(:disabled):is(:hover, :focus-visible) .signin-submit-arrow {
+  transform: translateX(4px);
+}
+
+.signin-form-footnote {
+  margin-top: 2.5rem;
+  color: var(--color-muted);
+  font-size: 0.65rem;
+  line-height: 1.8;
+  text-align: center;
+}
+
+:root.signin-reveal {
+  --signin-duration: 550ms;
+  --signin-ease: cubic-bezier(0.23, 0.46, 0.45, 1);
+  view-transition-name: none;
+}
+
+/* A transparent capture supplies a separate tint layer without covering the live app. */
+:root.signin-reveal::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  view-transition-name: signin-tint;
+  pointer-events: none;
+}
+
+:root.signin-reveal::view-transition {
+  pointer-events: none;
+}
+
+:root.signin-reveal::view-transition-group(root) {
+  animation: none;
+}
+
+:root.signin-reveal::view-transition-old(root) {
+  animation: signin-uncover var(--signin-duration) var(--signin-ease) both;
+  mix-blend-mode: normal;
+  pointer-events: auto;
+}
+
+:root.signin-reveal::view-transition-group(signin-tint) {
+  animation: signin-expand var(--signin-duration) var(--signin-ease) both;
+  mix-blend-mode: normal;
+}
+
+:root.signin-reveal::view-transition-new(signin-tint) {
+  background: var(--signin-tint);
+  mix-blend-mode: normal;
+  animation: signin-clear var(--signin-duration) linear both;
+}
+
+@keyframes signin-uncover {
+  from { clip-path: var(--signin-mask); }
+  to { clip-path: var(--signin-open); }
+}
+
+@keyframes signin-expand {
+  from { clip-path: var(--signin-clip); }
+  to { clip-path: inset(0 round 0); }
+}
+
+@keyframes signin-clear {
+  0%, 4% { opacity: 1; }
+  32%, 100% { opacity: 0; }
+}
+
+@keyframes signin-form-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes signin-bar-enter {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@media (max-width: 767px) {
+  :root.signin-reveal {
+    --signin-duration: 420ms;
+  }
+
+  .signin-page {
+    align-items: start;
+    padding: 1rem;
+  }
+
+  .signin-shell {
+    max-width: 30rem;
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 1.25rem;
+  }
+
+  .signin-brand {
+    padding: 1.25rem 1.5rem;
+  }
+
+  .signin-brand-story, .signin-ledger-scene, .signin-brand-footnote {
+    display: none;
+  }
+
+  .signin-form-panel {
+    padding: 2.5rem 1.5rem 1.5rem;
+  }
+
+  .signin-form-eyebrow {
+    margin-bottom: 1rem;
+  }
+
+  .signin-form-panel h1 {
+    font-size: 2.5rem;
+  }
+
+  .signin-form-footnote {
+    margin-top: 1.5rem;
+  }
+
+}
+
 .groups-theme {
   --color-canvas: #FBF1E6;
   --color-surface: #FFF9F2;
@@ -356,6 +761,10 @@ dialog.motion-panel[open] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root.signin-reveal {
+    --signin-duration: 0ms;
+  }
+
   :root {
     --motion-feedback: 0ms;
     --motion-press: 0ms;
@@ -365,6 +774,15 @@ dialog.motion-panel[open] {
   }
   dialog.motion-panel[open], .motion-feed-entry > span:not(:last-child), .motion-balance-confirmed {
     animation: none;
+  }
+  .signin-form-inner, .signin-ledger-bar {
+    animation: none;
+  }
+  .signin-submit-arrow {
+    transition: none;
+  }
+  .signin-submit:not(:disabled):is(:hover, :focus-visible) .signin-submit-arrow {
+    transform: none;
   }
   .motion-feedback:active:not(:disabled) {
     transform: none;

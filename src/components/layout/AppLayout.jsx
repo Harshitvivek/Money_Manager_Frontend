@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useBlocker, useLocation } from 'react-router-dom'
 import { hasUnsavedFinancialForm } from '../../app/pwaUpdate.js'
+import { clearDashboardHandoff } from '../../features/auth/signInHandoff.js'
 import Header from './Header.jsx'
 import MainContent from './MainContent.jsx'
 import MobileNavigation from './MobileNavigation.jsx'
@@ -8,7 +9,8 @@ import Sidebar from './Sidebar.jsx'
 
 function AppLayout() {
   const [navigationOpen, setNavigationOpen] = useState(false)
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   const groups = pathname === '/groups' || pathname.startsWith('/groups/')
   const groupWorkspace = /^\/groups\/[1-9]\d*(?:\/|$)/.test(pathname)
   const groupDetail = /^\/groups\/[1-9]\d*\/?$/.test(pathname)
@@ -17,6 +19,10 @@ function AppLayout() {
     historyAction !== 'REPLACE' && !(historyAction === 'PUSH' && nextLocation.state?.financialWriteCompleted === true)
     && currentLocation.pathname !== nextLocation.pathname
     && hasUnsavedFinancialForm(document.querySelectorAll('form[data-financial-form="true"]')))
+
+  useEffect(() => {
+    if (pathname !== '/dashboard' && pathname !== '/dashboard/') clearDashboardHandoff()
+  }, [pathname])
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return

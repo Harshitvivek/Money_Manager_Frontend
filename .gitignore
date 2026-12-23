@@ -6,6 +6,10 @@ coverage/
 .vite/
 playwright-report/
 test-results/
+.github
+
+# Locally installed agent skills
+/.agents/skills/
 
 # Local environment files; the development proxy configuration is shared.
 .env

@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { getOutstandingSummary } from '../../api/dashboard.api.js'
-import { getOutstandingLoans } from '../../api/repayment.api.js'
 import Badge from '../../components/common/Badge.jsx'
 import Button from '../../components/common/Button.jsx'
 import Card from '../../components/common/Card.jsx'
@@ -10,16 +8,11 @@ import DateDisplay from '../../components/common/DateDisplay.jsx'
 import Pagination from '../../components/common/Pagination.jsx'
 import DashboardAmount from './DashboardAmount.jsx'
 import DashboardResult from './DashboardResult.jsx'
-import { dashboardKeys } from './dashboardKeys.js'
+import { dashboardQueries } from './dashboardQueries.js'
 
 function LoanList({ status, title }) {
   const [page, setPage] = useState(0)
-  const query = useQuery({
-    queryKey: dashboardKeys.loans(status, page),
-    queryFn: ({ signal }) => getOutstandingLoans({ status, page, signal }),
-    staleTime: 60_000,
-    retry: 1,
-  })
+  const query = useQuery(dashboardQueries.loans(status, page))
 
   return (
     <section className="border-t border-line">
@@ -52,12 +45,7 @@ function LoanList({ status, title }) {
 }
 
 function OutstandingSection() {
-  const query = useQuery({
-    queryKey: dashboardKeys.outstanding(),
-    queryFn: ({ signal }) => getOutstandingSummary({ signal }),
-    staleTime: 60_000,
-    retry: 1,
-  })
+  const query = useQuery(dashboardQueries.outstanding())
 
   return (
     <Card className="overflow-hidden">

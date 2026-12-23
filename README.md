@@ -15,6 +15,26 @@ React Router for navigation; Axios and TanStack Query for API state; Zustand
 for the in-memory session; React Hook Form and Zod for forms; Recharts for
 charts; and ESLint for static checks.
 
+## Sign-in experience
+
+Sign-in uses a responsive green brand panel and white form panel, with a
+decorative sample ledger on desktop and a compact brand header on mobile.
+Registration retains its existing layout and shared controls.
+
+After both credentials and profile are verified, sign-in immediately opens the
+requested safe internal destination (or the dashboard). Immediately before
+dashboard navigation, the form snapshots the button bounds, radius and color
+in memory for one use. React Router's view transition keeps the login screen
+stationary while a rounded opening in the login snapshot reveals the entire
+app from the button (550 ms on desktop, 420 ms on mobile). The dashboard
+remains live so exposed controls accept clicks during the reveal. The tint
+clears early as dashboard data loads.
+The origin follows scrolling and keyboard viewport changes until capture.
+Unsupported browsers, unavailable or offscreen buttons, and other destinations
+open directly. Dashboard sign-ins focus the main content even without motion. Pending requests
+lock the form; failures keep feedback on the sign-in page. Reduced motion
+skips the entrance and dashboard reveal.
+
 ## Transaction entry
 
 The shared create/correct transaction form uses keyboard-accessible type cards,
