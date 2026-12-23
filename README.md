@@ -15,6 +15,15 @@ React Router for navigation; Axios and TanStack Query for API state; Zustand
 for the in-memory session; React Hook Form and Zod for forms; Recharts for
 charts; and ESLint for static checks.
 
+## Transaction entry
+
+The shared create/correct transaction form uses keyboard-accessible type cards,
+an INR amount field, expandable notes, and a live preview on mobile and desktop.
+The preview describes the expected money-account effect; balances and references
+are still validated on save. Money accounts are optional for expense, income,
+lend and borrow transactions. Transfers require both accounts, and forms opened
+from an account keep that account fixed.
+
 ## Requirements
 
 Node.js 22.13 or newer (or a compatible newer Node.js release) and npm.

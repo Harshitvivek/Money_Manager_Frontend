@@ -34,6 +34,10 @@ test('transaction forms validate all types and exclude irrelevant fields', () =>
   assert.equal(transactionFormSchema.safeParse({ ...base, amount: '1.001' }).success, false)
   assert.equal(transactionFormSchema.safeParse({ ...base, type: 'TRANSFER', destinationAccountId: '1' }).success, false)
   assert.equal(transactionFormSchema.safeParse({ ...base, type: 'LEND', personAccountId: '' }).success, false)
+  assert.equal(transactionFormSchema.safeParse({ ...base, sourceAccountId: '' }).success, true)
+  assert.equal(transactionFormSchema.safeParse({ ...base, type: 'INCOME', destinationAccountId: '' }).success, true)
+  assert.equal(transactionFormSchema.safeParse({ ...base, type: 'LEND', sourceAccountId: '', personAccountId: '3' }).success, true)
+  assert.equal(transactionFormSchema.safeParse({ ...base, type: 'BORROW', destinationAccountId: '', personAccountId: '3' }).success, true)
   assert.match(transactionBody({ type: 'EXPENSE', amount: '99999999999999999.99', sourceAccountId: '9007199254740993' }), /"amount":99999999999999999\.99,"sourceAccountId":9007199254740993/)
 })
 

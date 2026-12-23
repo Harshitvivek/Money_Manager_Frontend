@@ -16,8 +16,7 @@ export const transactionFormSchema = z.object({
   dueDate: z.string().optional(), description: z.string().trim().min(1, 'Enter a description.').max(500), notes: z.string().max(2000),
 }).superRefine((values, ctx) => {
   const required = []
-  if (['EXPENSE', 'LEND', 'TRANSFER'].includes(values.type)) required.push('sourceAccountId')
-  if (['INCOME', 'BORROW', 'TRANSFER'].includes(values.type)) required.push('destinationAccountId')
+  if (values.type === 'TRANSFER') required.push('sourceAccountId', 'destinationAccountId')
   if (['LEND', 'BORROW'].includes(values.type)) required.push('personAccountId')
   if (['INCOME', 'EXPENSE'].includes(values.type)) required.push('categoryId')
   for (const field of required) {
