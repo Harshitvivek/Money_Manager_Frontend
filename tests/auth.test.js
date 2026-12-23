@@ -42,6 +42,27 @@ test('authentication form validation', async (t) => {
     assert.equal(mismatch.error.issues.some((issue) => issue.path[0] === 'confirmPassword'), true)
     assert.equal(registrationSchema.safeParse(credentials).success, true)
   })
+
+  await t.test('registration accepts five characters without complexity rules but rejects shorter passwords', () => {
+    for (const password of ['12345', 'abcde', 'ABCDE', '!!!!!']) {
+      assert.equal(registrationSchema.safeParse({ ...credentials, password, confirmPassword: password }).success, true)
+    }
+    for (const password of ['', '1234', '     ']) {
+      assert.equal(registrationSchema.safeParse({ ...credentials, password, confirmPassword: password }).success, false)
+    }
+    assert.equal(loginSchema.safeParse({ ...credentials, password: '1234' }).success, true)
+  })
+
+  await t.test('new passwords retain the 72-byte UTF-8 hashing limit', () => {
+    for (const password of ['a'.repeat(72), '\u00e9'.repeat(36)]) {
+      assert.equal(registrationSchema.safeParse({ ...credentials, password, confirmPassword: password }).success, true)
+    }
+    for (const password of ['a'.repeat(73), '\u00e9'.repeat(37)]) {
+      const result = registrationSchema.safeParse({ ...credentials, password, confirmPassword: password })
+      assert.equal(result.success, false)
+      assert.equal(result.error.issues.some((issue) => issue.path[0] === 'password' && issue.message === 'Use at most 72 UTF-8 bytes.'), true)
+    }
+  })
 })
 
 test('registration service sends the public backend contract and reports duplicate numbers', async () => {

@@ -6,7 +6,7 @@ import { registerRequest } from '../../api/auth.api.js'
 import Button from '../../components/common/Button.jsx'
 import MobileNumberInput from './MobileNumberInput.jsx'
 import PasswordInput from '../../components/common/PasswordInput.jsx'
-import { registrationSchema } from '../../schemas/auth.schema.js'
+import { newPasswordHint, registrationSchema } from '../../schemas/auth.schema.js'
 import { useAuthStore } from '../../store/auth.store.js'
 import AuthLayout from './AuthLayout.jsx'
 import { showAuthError } from './authErrors.js'
@@ -54,7 +54,7 @@ function RegisterPage() {
       {error && <p role="alert" className="mt-5 rounded-xl bg-negative-soft p-3 text-sm text-negative">{error}</p>}
       <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate className="mt-6 space-y-5">
         <MobileNumberInput error={errors.mobileNumber?.message} {...register('mobileNumber')} />
-        <PasswordInput label="Password" autoComplete="new-password" required maxLength={100} hint="Use at least 12 characters with uppercase, lowercase, and a digit; maximum 72 UTF-8 bytes." error={errors.password?.message} {...register('password', { deps: 'confirmPassword' })} />
+        <PasswordInput label="Password" autoComplete="new-password" required minLength={5} maxLength={100} hint={newPasswordHint} error={errors.password?.message} {...register('password', { deps: 'confirmPassword' })} />
         <PasswordInput label="Confirm password" autoComplete="new-password" required maxLength={100} error={errors.confirmPassword?.message} {...register('confirmPassword')} />
         <Button type="submit" className="w-full" disabled={pending}>{pending ? 'Creating account…' : 'Create account'}</Button>
       </form>

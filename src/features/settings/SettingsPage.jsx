@@ -11,9 +11,10 @@ import PageHeader from '../../components/layout/PageHeader.jsx'
 import { useAuthStore } from '../../store/auth.store.js'
 import { showAuthError } from '../auth/authErrors.js'
 import { logout, logoutAll } from '../auth/session.js'
+import { newPasswordHint, newPasswordSchema } from '../../schemas/auth.schema.js'
 
 const requiredPassword = z.string().max(100, 'Use at most 100 characters.').refine((value) => value.trim().length > 0, 'This field is required.')
-const schema = z.object({ currentPassword: requiredPassword, newPassword: requiredPassword, confirmPassword: requiredPassword })
+const schema = z.object({ currentPassword: requiredPassword, newPassword: newPasswordSchema, confirmPassword: requiredPassword })
   .refine((value) => value.newPassword === value.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match.' })
 
 function SettingsPage() {
@@ -56,7 +57,7 @@ function SettingsPage() {
       <form className="mt-5 max-w-lg space-y-4" noValidate onSubmit={(event) => void handleSubmit(submit)(event)}>
         {message && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">{message}</p>}
         <PasswordInput label="Current password" autoComplete="current-password" maxLength={100} required error={errors.currentPassword?.message} {...register('currentPassword')} />
-        <PasswordInput label="New password" autoComplete="new-password" maxLength={100} required hint="Use at least 12 characters with uppercase, lowercase, and a digit; maximum 72 UTF-8 bytes." error={errors.newPassword?.message} {...register('newPassword', { deps: 'confirmPassword' })} />
+        <PasswordInput label="New password" autoComplete="new-password" minLength={5} maxLength={100} required hint={newPasswordHint} error={errors.newPassword?.message} {...register('newPassword', { deps: 'confirmPassword' })} />
         <PasswordInput label="Confirm new password" autoComplete="new-password" maxLength={100} required error={errors.confirmPassword?.message} {...register('confirmPassword')} />
         <Button type="submit" disabled={pending || signingOut}>{pending ? 'Changing password…' : 'Change password'}</Button>
       </form>

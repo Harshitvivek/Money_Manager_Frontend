@@ -15,6 +15,11 @@ const mobileNumber = z.string().regex(/^[0-9]{10}$/, 'Enter exactly 10 digits wi
 
 const password = z.string().refine((value) => value.trim().length > 0, 'Enter your password.')
 
+export const newPasswordSchema = password.min(5, 'Use at least 5 characters.')
+  .refine((value) => new TextEncoder().encode(value).length <= 72, 'Use at most 72 UTF-8 bytes.')
+
+export const newPasswordHint = 'Use at least 5 characters. No uppercase, lowercase, or digit requirements. Maximum 72 UTF-8 bytes.'
+
 export const loginSchema = z.object({
   mobileNumber,
   password,
@@ -22,7 +27,7 @@ export const loginSchema = z.object({
 
 export const registrationSchema = z.object({
   mobileNumber,
-  password,
+  password: newPasswordSchema,
   confirmPassword: z.string().refine((value) => value.trim().length > 0, 'Confirm your password.'),
 }).refine((values) => values.password === values.confirmPassword, {
   path: ['confirmPassword'],
