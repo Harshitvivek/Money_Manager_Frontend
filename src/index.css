@@ -340,8 +340,8 @@ dialog::backdrop {
 }
 
 :root.signin-reveal {
-  --signin-duration: 550ms;
-  --signin-ease: cubic-bezier(0.23, 0.46, 0.45, 1);
+  --signin-duration: 1200ms;
+  --signin-ease: cubic-bezier(0.25, 0.25, 0.4, 1);
   view-transition-name: none;
 }
 
@@ -413,7 +413,7 @@ dialog::backdrop {
 
 @media (max-width: 767px) {
   :root.signin-reveal {
-    --signin-duration: 420ms;
+    --signin-duration: 1000ms;
   }
 
   .signin-page {

@@ -26,7 +26,7 @@ requested safe internal destination (or the dashboard). Immediately before
 dashboard navigation, the form snapshots the button bounds, radius and color
 in memory for one use. React Router's view transition keeps the login screen
 stationary while a rounded opening in the login snapshot reveals the entire
-app from the button (550 ms on desktop, 420 ms on mobile). The dashboard
+app from the button (1.2 seconds on desktop, 1 second on mobile). The dashboard
 remains live so exposed controls accept clicks during the reveal. The tint
 clears early as dashboard data loads.
 The origin follows scrolling and keyboard viewport changes until capture.
