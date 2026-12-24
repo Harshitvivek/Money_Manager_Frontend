@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
@@ -79,7 +80,7 @@ function AccountsPage() {
           </Card>)}</div>}
       {data.totalPages > 1 && data.page < data.totalPages && <Pagination page={data.page + 1} pageCount={data.totalPages} onPageChange={(page) => setFilters((current) => ({ ...current, page: page - 1 }))} />}
     </div>}</DashboardResult>
-    {creating && <AccountForm group={filters.accountGroup || 'MONEY'} onClose={() => setCreating(false)} />}
+    <AnimatePresence>{creating && <AccountForm key="create" group={filters.accountGroup || 'MONEY'} onClose={() => setCreating(false)} />}</AnimatePresence>
   </div>
 }
 

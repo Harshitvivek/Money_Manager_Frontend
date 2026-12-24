@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
@@ -87,7 +88,7 @@ function RepaymentsPage() {
       {data.totalPages > 1 && data.page < data.totalPages && <Pagination page={data.page + 1} pageCount={data.totalPages} onPageChange={(value) => setPage(value - 1)} />}
     </div>}</DashboardResult>
     <PersonalDebtsSection operation={operation} />
-    {form && <RepaymentForm initialLoan={form.originalTransactionId ? form : null} onClose={() => setForm(null)} onSubmit={operation.run} />}
+    <AnimatePresence>{form && <RepaymentForm key="repayment" initialLoan={form.originalTransactionId ? form : null} onClose={() => setForm(null)} onSubmit={operation.run} />}</AnimatePresence>
   </div>
 }
 

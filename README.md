@@ -37,12 +37,46 @@ skips the entrance and dashboard reveal.
 
 ## Transaction entry
 
-The shared create/correct transaction form uses keyboard-accessible type cards,
-an INR amount field, expandable notes, and a live preview on mobile and desktop.
-The preview describes the expected money-account effect; balances and references
-are still validated on save. Money accounts are optional for expense, income,
-lend and borrow transactions. Transfers require both accounts, and forms opened
-from an account keep that account fixed.
+The personal create/correct transaction form uses an amount-first layout with
+Expense, Income and More controls and expandable notes. More exposes Lend, Borrow
+and Transfer, with the selected type remaining visible when it closes. Account
+and category rows open searchable, paginated picker sheets using the same active
+record, account-group and category-type restrictions as the native reference selector.
+The current selection remains identifiable outside search results. Selecting commits
+only that field; Cancel, Escape and browser Back dismiss only the picker, restore
+trigger focus, and preserve the transaction draft and scroll position. Other forms
+retain their native reference selectors. On mobile the transaction opens as a full-height
+sheet with one scrolling body and a persistent save action; on desktop it uses
+a wide modal with the financial summary on the right. Transfers show From and To
+accounts and an amount summary above Record transfer. Each picker excludes the
+opposite account; the summary updates immediately from selected results and names
+any missing From or To account. Lend and Borrow show their money direction, required
+person account, and optional due date. Corrections retain the original date.
+Long names remain visible in the account rows; the mobile summary abbreviates
+each name separately (with its full text in the tooltip) so both directions,
+the last field and the save action remain reachable above the keyboard. The ivory and evergreen
+styles are scoped to personal transaction entry; Groups keeps its Terracotta theme.
+
+The summary describes the expected money-account effect, not a balance estimate;
+balances and references are still validated on save. Money accounts are optional
+for expense, income, lend and borrow transactions. Transfers require both distinct
+accounts, and forms opened from an account keep that account fixed. Amounts retain
+their exact decimal value while being displayed in localized INR format.
+
+## Window and selection motion
+
+Shared dialogs, confirmations, and account/category pickers enter with a short
+ease-out fade and rise (240ms for windows, 300ms for mobile sheets), then exit
+in 180ms with a fading backdrop. Conditional callers use `AnimatePresence` so
+closing finishes before unmounting. Closing dialogs become inert, preserve native
+modal focus containment, and restore trigger focus without scrolling once closed.
+Animations reverse safely when reopened; route unmounts clean up immediately.
+Transaction More and notes disclosures fade in and out without resetting drafts.
+Account/action menus and native details disclosures use the same short fade/rise
+where `::details-content` transitions are supported (instant native fallback).
+Reduced motion skips displacement and animation delays. Existing animated group
+sheets and mobile navigation keep their own motion and theme. Native select and
+date-picker windows remain controlled by the browser/operating system.
 
 ## Requirements
 

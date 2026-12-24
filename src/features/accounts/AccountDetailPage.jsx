@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { getAccount, getAccountBalance } from '../../api/account.api.js'
@@ -45,10 +46,12 @@ function AccountDetailPage() {
         </div>
         {data.accountGroup === 'CUSTOM' && <p className="text-sm text-muted">Tracking only; excluded from financial totals and financial transactions.</p>}
       </Card>
-      {editing && <AccountForm account={data} onClose={() => setEditing(false)} />}
+      <AnimatePresence>
+      {editing && <AccountForm key="edit" account={data} onClose={() => setEditing(false)} />}
       {creating && data.status === 'ACTIVE' && data.accountGroup !== 'CUSTOM' &&
         <TransactionForm key={data.id} account={data} onClose={() => setCreating(false)} onSubmit={operation.run} />}
-      {confirming && <AccountStatusDialog account={data} onClose={() => setConfirming(false)} />}
+      {confirming && <AccountStatusDialog key="status" account={data} onClose={() => setConfirming(false)} />}
+      </AnimatePresence>
     </>}</DashboardResult>
     {showActivity
       ? <AccountActivity accountId={id} accountGroup={account.data?.accountGroup} />

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm, useWatch } from 'react-hook-form'
@@ -198,7 +199,7 @@ function GroupsOverview({ userId, writable }) {
     <GroupList userId={userId} writable={writable} onCreate={() => setCreating(true)} />
     <InvitationInbox userId={userId} writable={writable} />
     {writable && <JoinWithCode />}
-    {creating && <CreateGroupDialog userId={userId} open onClose={() => setCreating(false)} />}
+    <AnimatePresence>{creating && <CreateGroupDialog key="create" userId={userId} open onClose={() => setCreating(false)} />}</AnimatePresence>
   </div>
 }
 

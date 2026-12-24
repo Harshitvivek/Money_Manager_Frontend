@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, Link2, MailPlus, UsersRound } from 'lucide-react'
 import {
@@ -116,11 +117,11 @@ export function MembersPanel({ userId, group, writable }) {
         <PageControls data={data} page={page} onPageChange={setPage} />
       </>}
     </DashboardResult>
-    {pending && <ConfirmDialog open onClose={close} onConfirm={() => void confirm()} title={memberActions[pending.kind].title}
+    <AnimatePresence>{pending && <ConfirmDialog key="member" open onClose={close} onConfirm={() => void confirm()} title={memberActions[pending.kind].title}
       confirmLabel={memberActions[pending.kind].confirm} destructive={memberActions[pending.kind].destructive} pending={action.pending}>
       <p>{memberActions[pending.kind].text(pending.member)}</p>
       {action.error && <div className="mt-3"><ActionError message={action.error} /></div>}
-    </ConfirmDialog>}
+    </ConfirmDialog>}</AnimatePresence>
   </Card>
 }
 
@@ -227,11 +228,11 @@ export function InvitationsPanel({ userId, group, writable }) {
         <PageControls data={data} page={page} onPageChange={setPage} />
       </>}
     </DashboardResult>
-    {revoking && <ConfirmDialog open title="Revoke invitation" confirmLabel="Revoke" destructive pending={action.pending}
+    <AnimatePresence>{revoking && <ConfirmDialog key="invitation" open title="Revoke invitation" confirmLabel="Revoke" destructive pending={action.pending}
       onClose={() => { if (!action.pending) { setRevoking(null); action.clearError() } }} onConfirm={() => void revoke()}>
       <p>{name(revoking.target)} will no longer be able to accept this invitation.</p>
       {action.error && <div className="mt-3"><ActionError message={action.error} /></div>}
-    </ConfirmDialog>}
+    </ConfirmDialog>}</AnimatePresence>
   </Card>
 }
 
@@ -285,7 +286,8 @@ export function InviteLinksPanel({ userId, group, writable }) {
         <PageControls data={data} page={page} onPageChange={setPage} />
       </>}
     </DashboardResult>
-    {confirming && <ConfirmDialog open title={confirming.kind === 'rotate' ? 'Replace invite link' : 'Revoke invite link'}
+    <AnimatePresence mode="wait">
+    {confirming && <ConfirmDialog key="confirm" open title={confirming.kind === 'rotate' ? 'Replace invite link' : 'Revoke invite link'}
       confirmLabel={confirming.kind === 'rotate' ? 'Replace link' : 'Revoke link'} destructive pending={action.pending}
       onClose={() => { if (!action.pending) { setConfirming(null); action.clearError() } }} onConfirm={() => void confirm()}>
       <p>{confirming.kind === 'rotate'
@@ -293,7 +295,7 @@ export function InviteLinksPanel({ userId, group, writable }) {
         : 'This link stops working immediately. People who already joined stay in the group.'}</p>
       {action.error && <div className="mt-3"><ActionError message={`${action.error}${extra}`} /></div>}
     </ConfirmDialog>}
-    {created && <Modal open title="Share this invite link" onClose={() => setCreated(null)}
+    {created && <Modal key="share" open title="Share this invite link" onClose={() => setCreated(null)}
       footer={<Button onClick={() => setCreated(null)}>Done</Button>}>
       <div className="space-y-4">
         <p role="alert" className="rounded-xl bg-canvas p-3 text-sm text-ink">
@@ -303,5 +305,6 @@ export function InviteLinksPanel({ userId, group, writable }) {
         <CopyField label="Invite code" value={created} />
       </div>
     </Modal>}
+    </AnimatePresence>
   </Card>
 }

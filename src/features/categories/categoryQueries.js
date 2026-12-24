@@ -16,9 +16,10 @@ export function categoryListOptions(params) {
   }
 }
 
-export function activeCategoryOptions(type, page = 0) {
+export function activeCategoryOptions(type, page = 0, search = '') {
   if (!['INCOME', 'EXPENSE'].includes(type)) throw new Error('A valid transaction category type is required.')
-  const params = { type, status: 'ACTIVE', page, size: 20, sortBy: 'name', sortDirection: 'asc' }
+  const params = { type, status: 'ACTIVE', page, size: 20, sortBy: 'name', sortDirection: 'asc',
+    ...(search.trim() && { search: search.trim() }) }
   return {
     queryKey: ['categories', 'selectable', params],
     queryFn: async ({ signal }) => {

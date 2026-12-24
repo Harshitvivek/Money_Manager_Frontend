@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Plus, ReceiptText } from 'lucide-react'
@@ -83,11 +84,13 @@ function TransactionsPage() {
           <Card><ul className="divide-y divide-line">{data.items.map((item) => <TransactionRow key={item.id} item={item} />)}</ul></Card>}
       {!recent && data.totalPages > 1 && data.page < data.totalPages && <Pagination page={data.page + 1} pageCount={data.totalPages} onPageChange={(value) => setPage(value - 1)} />}
     </div>}</DashboardResult>
-    {creating && <TransactionForm onClose={() => setCreating(false)} onSubmit={operation.run} />}
-    {onBehalf && <PersonalOperationForm initialMode={onBehalf} onSubmit={operation.run} onClose={(result) => {
+    <AnimatePresence>
+    {creating && <TransactionForm key="transaction" onClose={() => setCreating(false)} onSubmit={operation.run} />}
+    {onBehalf && <PersonalOperationForm key="on-behalf" initialMode={onBehalf} onSubmit={operation.run} onClose={(result) => {
       setOnBehalf(null)
       if (result?.operationId) navigate(`/personal-operations/${result.operationId}`, { state: { financialWriteCompleted: true } })
     }} />}
+    </AnimatePresence>
   </div>
 }
 

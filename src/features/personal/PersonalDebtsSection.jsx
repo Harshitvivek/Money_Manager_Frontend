@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import Badge from '../../components/common/Badge.jsx'
@@ -53,7 +54,7 @@ function PersonalDebtsSection({ operation }) {
         </Card>)}</div>}
       {data.totalPages > 1 && <Pagination page={data.page + 1} pageCount={data.totalPages} onPageChange={(value) => setPage(value - 1)} />}
     </div>}</DashboardResult>
-    {paying && <DebtPaymentForm debt={paying} onClose={() => setPaying(null)} onSubmit={operation.run} />}
+    <AnimatePresence>{paying && <DebtPaymentForm key="payment" debt={paying} onClose={() => setPaying(null)} onSubmit={operation.run} />}</AnimatePresence>
   </section>
 }
 

@@ -60,18 +60,25 @@ test('category services follow API contract and preserve error details', async (
 test('transaction category options enforce active matching type and paginate', async () => {
   const previousAdapter = apiClient.defaults.adapter
   let status = 'ACTIVE'
+  let type = 'INCOME'
   let request
   apiClient.defaults.adapter = async (config) => {
     request = config
-    return { status: 200, config, headers: {}, data: `{"success":true,"data":{"items":[{"id":1,"name":"Pay","type":"INCOME","status":"${status}","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}],"page":2,"size":20,"totalElements":41,"totalPages":3}}` }
+    return { status: 200, config, headers: {}, data: `{"success":true,"data":{"items":[{"id":1,"name":"Pay","type":"${type}","status":"${status}","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}],"page":2,"size":20,"totalElements":41,"totalPages":3}}` }
   }
   try {
     const options = activeCategoryOptions('INCOME', 2)
     const result = await options.queryFn({})
     assert.equal(result.page, 2)
     assert.deepEqual(request.params, { type: 'INCOME', status: 'ACTIVE', page: 2, size: 20, sortBy: 'name', sortDirection: 'asc' })
+    const searched = activeCategoryOptions('INCOME', 2, ' Pay ')
+    await searched.queryFn({})
+    assert.equal(request.params.search, 'Pay')
     status = 'INACTIVE'
-    await assert.rejects(options.queryFn({}), /invalid selectable categories/)
+    await assert.rejects(searched.queryFn({}), /invalid selectable categories/)
+    status = 'ACTIVE'
+    type = 'EXPENSE'
+    await assert.rejects(searched.queryFn({}), /invalid selectable categories/)
     assert.throws(() => activeCategoryOptions('TRANSFER'), /valid transaction category type/)
   } finally {
     apiClient.defaults.adapter = previousAdapter

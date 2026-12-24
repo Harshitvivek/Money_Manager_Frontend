@@ -1,17 +1,20 @@
 import { useId, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueries } from '@tanstack/react-query'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, ChevronDown, Info, LoaderCircle, LockKeyhole, NotebookPen, ReceiptText, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronDown, Ellipsis, FileText, Info, LoaderCircle, LockKeyhole, NotebookPen, ReceiptText, Tag, Wallet } from 'lucide-react'
 import { getAccount } from '../../api/account.api.js'
 import { getCategory } from '../../api/category.api.js'
 import Button from '../../components/common/Button.jsx'
 import DateDisplay from '../../components/common/DateDisplay.jsx'
-import Input from '../../components/common/Input.jsx'
 import Modal from '../../components/common/Modal.jsx'
 import Textarea from '../../components/common/Textarea.jsx'
 import DashboardAmount from '../dashboard/DashboardAmount.jsx'
+import { accountKeys } from '../accounts/accountKeys.js'
+import { formatCurrency } from '../../utils/currency.js'
 import ReferenceSelect from './ReferenceSelect.jsx'
 import { fixedAccountField, transactionFormSchema, transactionPayload } from './transactionForm.js'
+import './transactionForm.css'
 
 const transactionTypes = [
   { value: 'EXPENSE', label: 'Expense', caption: 'Money out', icon: ArrowUpRight },
@@ -25,9 +28,17 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
   const [pending, setPending] = useState(false)
   const [error, setMessage] = useState(null)
   const [notesOpen, setNotesOpen] = useState(Boolean(transaction?.notes))
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [editingAmount, setEditingAmount] = useState(false)
   const formId = useId()
   const notesId = useId()
+  const moreId = useId()
+  const amountId = useId()
+  const descriptionId = useId()
+  const dateId = useId()
+  const dueId = useId()
   const lock = useRef(false)
+  const moreButton = useRef(null)
   const person = account?.accountGroup === 'PERSON'
   const initialType = transaction?.type || (person ? 'LEND' : 'EXPENSE')
   const { control, register, handleSubmit, setError, setValue, clearErrors, formState: { errors, isDirty } } = useForm({
@@ -49,20 +60,41 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
   const description = useWatch({ control, name: 'description' })
   const notes = useWatch({ control, name: 'notes' })
   const selectedType = transactionTypes.find((option) => option.value === type)
-  const TypeIcon = selectedType.icon
+  const secondaryType = !['EXPENSE', 'INCOME'].includes(type)
+  const MoreIcon = secondaryType ? selectedType.icon : Ellipsis
+  const transfer = type === 'TRANSFER'
   const outgoing = ['EXPENSE', 'LEND'].includes(type)
   const moneySelected = Boolean(outgoing ? source : destination)
   const validAmount = transactionFormSchema.shape.amount.safeParse(amount).success
   const validDate = transactionFormSchema.shape.transactionDate.safeParse(date).success
-  const moneyLabel = account?.accountGroup === 'MONEY' ? 'Money account' : 'Money account (optional)'
+  const accountQueries = useQueries({ queries: [source, destination].map((id) => ({
+    queryKey: accountKeys.detail(id), queryFn: ({ signal }) => getAccount(id, { signal }),
+    enabled: Boolean(id) && id !== account?.id, staleTime: 30_000, retry: 1,
+  })) })
+  const accountName = (id, index, fallback) => !id ? fallback
+    : id === account?.id ? account.name
+      : accountQueries[index].data?.name || (accountQueries[index].isError ? 'Account unavailable' : 'Loading account…')
+  const sourceName = accountName(source, 0, 'choose a source account')
+  const destinationName = accountName(destination, 1, 'choose a destination account')
+  const transferDescription = !source && !destination ? 'Choose the From and To accounts.'
+    : !source ? `Choose the From account to transfer to ${destinationName}.`
+      : !destination ? `Choose the To account to transfer from ${sourceName}.`
+        : `from ${sourceName} to ${destinationName}`
+  const loanEffect = type === 'LEND' ? 'Records the amount the person owes you.'
+    : type === 'BORROW' ? 'Records the amount you owe the person.' : null
+  const amountText = !editingAmount && validAmount ? formatCurrency(amount, 'INR', 'en-IN').replace(/^₹\s*/, '') : amount
+  const saveLabel = transaction ? 'Save correction' : {
+    EXPENSE: 'Save expense', INCOME: 'Save income', TRANSFER: 'Record transfer', LEND: 'Record lending', BORROW: 'Record borrowing',
+  }[type]
   const moneyEffect = type === 'TRANSFER'
     ? 'Moves money between the source and destination accounts.'
     : moneySelected
       ? `${outgoing ? 'Deducts from' : 'Adds to'} the selected money account.`
       : 'No money account selected. Money account balances will not change.'
   const close = () => { if (!lock.current) onClose() }
-  function changeType(event) {
-    const nextType = event.target.value
+  function changeType(nextType) {
+    setValue('type', nextType, { shouldDirty: true })
+    setMoreOpen(false)
     if (account?.accountGroup === 'MONEY') {
       const fixed = fixedAccountField('MONEY', nextType)
       setValue('sourceAccountId', fixed === 'sourceAccountId' ? account.id : '', { shouldDirty: true })
@@ -103,7 +135,10 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
     } catch (failure) {
       if (failure.errors && typeof failure.errors === 'object' && !Array.isArray(failure.errors)) {
         Object.entries(failure.errors).forEach(([field, message]) => {
-          if (['type', 'amount', 'transactionDate', 'sourceAccountId', 'destinationAccountId', 'personAccountId', 'categoryId', 'dueDate', 'description', 'notes'].includes(field) && typeof message === 'string') setError(field, { type: 'server', message })
+          if (['type', 'amount', 'transactionDate', 'sourceAccountId', 'destinationAccountId', 'personAccountId', 'categoryId', 'dueDate', 'description', 'notes'].includes(field) && typeof message === 'string') {
+            setError(field, { type: 'server', message })
+            if (field === 'notes') setNotesOpen(true)
+          }
         })
       }
       setMessage(`${failure.message}${writing ? ' If the outcome is uncertain, close this form and retry the saved operation shown on the page.' : ''}`)
@@ -113,96 +148,132 @@ function TransactionForm({ transaction, account, onSubmit, onClose }) {
     }
   }
   const reference = (field, label, props) => field === fixedAccountField(account?.accountGroup, type)
-    ? <Input label={label} value={account.name} readOnly error={errors[field]?.message}
-      hint="Fixed to the account you opened." endAdornment={<LockKeyhole size={16} aria-hidden="true" className="mr-3 text-muted" />} />
+    ? <div><label className="personal-field"><Wallet size={20} aria-hidden="true" />
+      <span className="personal-field-content"><span className="personal-label">{label}</span>
+        <input aria-label={label} value={account.name} readOnly aria-invalid={Boolean(errors[field])}
+          aria-describedby={`${formId}-${field}-hint${errors[field] ? ` ${formId}-${field}-error` : ''}`} /></span>
+      <LockKeyhole size={18} aria-hidden="true" /></label>
+      <p id={`${formId}-${field}-hint`} className="personal-field-hint">Fixed to the account you opened.</p>
+      {errors[field] && <p id={`${formId}-${field}-error`} role="alert" className="personal-error">{errors[field].message}</p>}
+    </div>
     : <Controller name={field} control={control} render={({ field: input }) =>
-    <ReferenceSelect key={`${field}-${type}`} label={label} value={input.value} onChange={input.onChange} error={errors[field]?.message} {...props} />} />
-  return <Modal open onClose={close} title={transaction ? 'Correct transaction' : 'New transaction'} wide
-    footerClassName="sticky bottom-0 z-10 flex-col-reverse bg-surface pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row"
+    <ReferenceSelect key={`${field}-${type}`} variant="row" label={label} value={input.value} onChange={input.onChange}
+      onBlur={input.onBlur} inputRef={input.ref} error={errors[field]?.message} {...props} />} />
+  const descriptionField = <div>
+    <label htmlFor={descriptionId} className="personal-field"><FileText size={20} aria-hidden="true" />
+      <span className="personal-field-content"><span className="personal-label">{transfer ? 'Description' : 'What was it for?'}</span>
+        <input id={descriptionId} placeholder="Add a description" required maxLength={500} {...register('description')}
+          aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? `${descriptionId}-error` : undefined} /></span>
+    </label>
+    {errors.description && <p id={`${descriptionId}-error`} role="alert" className="personal-error">{errors.description.message}</p>}
+  </div>
+  const transferSummary = <div className="personal-transfer-summary" role="status" aria-atomic="true">
+    <strong>{validAmount ? <DashboardAmount amount={amount} tone="neutral" /> : 'Enter an amount'}</strong>
+    <span className={source && destination ? 'personal-transfer-route' : undefined} title={transferDescription}>
+      {source && destination ? <>from <span>{sourceName}</span> to <span>{destinationName}</span></> : transferDescription}
+    </span>
+  </div>
+  return <Modal open onClose={close} title={transaction ? 'Correct transaction' : transfer ? 'Record transfer' : 'New transaction'} wide
+    fitViewport className="personal-transaction"
+    mobileHeader={<div className="personal-mobile-header"><button type="button" onClick={close} disabled={pending} aria-label="Back">
+      <ArrowLeft size={20} aria-hidden="true" /></button><span>Money Manager</span><span aria-hidden="true" /></div>}
     footer={<>
-      <Button variant="secondary" onClick={close} disabled={pending}>Cancel</Button>
-      <Button type="submit" form={formId} disabled={pending} className="sm:min-w-44">
-        {pending ? <LoaderCircle size={17} aria-hidden="true" className="motion-safe:animate-spin" /> : <Check size={17} aria-hidden="true" />}
-        {pending ? 'Saving…' : transaction ? 'Save correction' : 'Create transaction'}
-      </Button>
+      {transfer && transferSummary}
+      <div className="personal-actions"><Button variant="secondary" className="personal-cancel" onClick={close} disabled={pending}>Cancel</Button>
+        <Button type="submit" form={formId} disabled={pending} className="personal-save">
+          {pending && <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />}
+          {pending ? 'Saving…' : saveLabel}
+        </Button></div>
     </>}>
-    <form id={formId} data-financial-form="true" data-dirty={isDirty} className="space-y-6" noValidate aria-busy={pending} onSubmit={(event) => void handleSubmit(submit)(event)}>
-      {error && <p role="alert" className="rounded-xl bg-negative-soft p-3 text-sm text-negative">{error}</p>}
-      <fieldset disabled={pending} className="min-w-0 space-y-6">
-        <fieldset className="min-w-0">
-          <legend className="mb-3 text-sm font-semibold">Transaction type</legend>
-          <div className={`grid gap-2 ${person ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-5'}`}>
-            {transactionTypes.filter((option) => !person || ['LEND', 'BORROW'].includes(option.value)).map(({ value, label, caption, icon: Icon }) =>
-              <label key={value} className={`relative min-w-0 ${!person && value === 'TRANSFER' ? 'col-span-2 sm:col-span-1' : ''}`}>
-                <input type="radio" value={value} {...register('type', { onChange: changeType })} className="peer sr-only" />
-                <span className="motion-feedback flex h-full cursor-pointer flex-col gap-2 rounded-xl border border-line bg-surface p-3 peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:text-brand-dark peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand peer-disabled:cursor-wait peer-disabled:opacity-60 hover:border-brand/50">
-                  <span className="flex items-center justify-between gap-1">
-                    <Icon size={18} aria-hidden="true" />
-                    {type === value && <Check size={14} aria-hidden="true" />}
-                  </span>
-                  <span className="text-sm font-semibold">{label}</span>
-                  <span className="text-xs text-muted">{caption}</span>
-                </span>
-              </label>)}
+    <form id={formId} data-financial-form="true" data-dirty={isDirty} noValidate aria-busy={pending}
+      onSubmit={(event) => void handleSubmit(submit, (invalid) => { if (invalid.notes) setNotesOpen(true) })(event)}>
+      {error && <p role="alert" className="personal-error personal-server-error">{error}</p>}
+      <fieldset disabled={pending} className="personal-form-layout">
+        <div className="personal-form-fields">
+          <div className={`personal-segments ${person ? 'personal-segments-pair' : ''}`} role="group" aria-label="Transaction type"
+            aria-describedby={errors.type ? `${moreId}-error` : undefined}>
+            {transactionTypes.filter((option) => person ? ['LEND', 'BORROW'].includes(option.value) : ['EXPENSE', 'INCOME'].includes(option.value))
+              .map(({ value, label, icon: Icon }) => <button type="button" key={value} aria-pressed={type === value} onClick={() => changeType(value)}>
+                <Icon size={18} aria-hidden="true" />{label}</button>)}
+            {!person && <button type="button" ref={moreButton} aria-pressed={secondaryType} aria-expanded={moreOpen}
+              aria-controls={moreOpen ? moreId : undefined} aria-label={secondaryType ? `${selectedType.label}, more transaction types` : 'More'}
+              onClick={() => setMoreOpen((open) => !open)}><MoreIcon size={18} aria-hidden="true" />{secondaryType ? selectedType.label : 'More'}
+              {secondaryType && <ChevronDown size={14} aria-hidden="true" />}</button>}
           </div>
-        </fieldset>
-        <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_13rem]">
-          <div className="min-w-0 space-y-5">
-            <section aria-label="Amount and date" className="space-y-4 rounded-2xl border border-brand/15 bg-brand-soft/40 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 text-sm font-semibold text-brand-dark"><TypeIcon size={17} aria-hidden="true" />{selectedType.caption}</span>
-                <span className="rounded-full border border-brand/15 bg-surface px-2.5 py-1 text-xs font-semibold text-brand-dark">INR</span>
-              </div>
-              <Input label="Amount" inputMode="decimal" placeholder="0.00" prefix="₹" autoComplete="off" required
-                className="min-h-16 text-3xl! font-semibold tracking-tight tabular-nums" {...register('amount')} error={errors.amount?.message} />
-              <Input label="Transaction date" type="date" required {...register('transactionDate')} error={errors.transactionDate?.message} />
-            </section>
-            <section aria-label="Accounts and category" className="space-y-4">
-              <h3 className="flex items-center gap-2 text-sm font-semibold"><Wallet size={17} aria-hidden="true" className="text-brand" />Accounts & category</h3>
-              {['EXPENSE', 'LEND', 'TRANSFER'].includes(type) && reference('sourceAccountId', type === 'TRANSFER' ? 'Source money account' : moneyLabel,
-                { group: 'MONEY', exclude: type === 'TRANSFER' ? destination : undefined, placeholder: type === 'TRANSFER' ? 'Choose source account' : 'No money account' })}
-              {type === 'TRANSFER' && <div className="flex items-center gap-2 text-xs text-muted"><ArrowDownLeft size={16} aria-hidden="true" />Transfer to</div>}
-              {['INCOME', 'BORROW', 'TRANSFER'].includes(type) && reference('destinationAccountId', type === 'TRANSFER' ? 'Destination money account' : moneyLabel,
-                { group: 'MONEY', exclude: type === 'TRANSFER' ? source : undefined, placeholder: type === 'TRANSFER' ? 'Choose destination account' : 'No money account' })}
-              {['LEND', 'BORROW'].includes(type) && reference('personAccountId', 'Person account', { group: 'PERSON' })}
-              {['EXPENSE', 'INCOME'].includes(type) && reference('categoryId', `${type === 'EXPENSE' ? 'Expense' : 'Income'} category`, { categoryType: type })}
-              {['LEND', 'BORROW'].includes(type) && <Input label="Due date (optional)" type="date" {...register('dueDate')} error={errors.dueDate?.message} />}
-            </section>
-            <div className="space-y-3 border-t border-line pt-5">
-              <Textarea label="Description" placeholder="What was this transaction for?" rows={2} className="min-h-20!" required maxLength={500}
-                {...register('description')} error={errors.description?.message} />
-              <button type="button" aria-expanded={notesOpen || Boolean(errors.notes)} aria-controls={notesId} onClick={() => setNotesOpen((open) => !open)}
-                className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left text-sm font-semibold text-brand hover:bg-brand-soft/50">
-                <NotebookPen size={17} aria-hidden="true" />{notes ? 'Additional notes' : 'Add a note'}
-                <span className="text-xs font-normal text-muted">Optional</span>
-                <ChevronDown size={16} aria-hidden="true" className={`ml-auto ${notesOpen || errors.notes ? 'rotate-180' : ''}`} />
-              </button>
-              <div id={notesId} hidden={!notesOpen && !errors.notes}>
-                <Textarea label="Notes (optional)" placeholder="Any extra details to remember…" maxLength={2000} {...register('notes')} error={errors.notes?.message} />
-              </div>
-            </div>
+          <div id={moreId} hidden={!moreOpen} inert={!moreOpen || undefined} className="personal-more" role="group" aria-label="More transaction types">
+            {transactionTypes.filter((option) => ['LEND', 'BORROW', 'TRANSFER'].includes(option.value)).map(({ value, label, icon: Icon }) =>
+              <button type="button" key={value} aria-pressed={type === value} onClick={() => { changeType(value); moreButton.current?.focus() }}>
+                <Icon size={18} aria-hidden="true" />{label}</button>)}
           </div>
-          <aside aria-label="Transaction review" className="min-w-0 overflow-hidden rounded-2xl border border-line bg-canvas md:sticky md:top-5">
-            <div className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm font-semibold"><ReceiptText size={17} aria-hidden="true" className="text-brand" />Live preview</div>
-            <div className="space-y-4 p-4">
-              <div>
-                <p className="text-xs text-muted">{selectedType.label} amount</p>
-                <p className="mt-1 break-all text-2xl font-semibold tracking-tight">
-                  {validAmount ? <DashboardAmount amount={amount} tone={type === 'EXPENSE' ? 'negative' : type === 'INCOME' ? 'positive' : 'neutral'} /> : <span className="text-muted">Not entered</span>}
-                </p>
-              </div>
-              <dl className="space-y-3 text-sm">
-                <div><dt className="text-xs text-muted">Transaction date</dt><dd className="mt-1">{validDate ? <DateDisplay value={date} /> : 'Choose a date'}</dd></div>
-                {description?.trim() && <div><dt className="text-xs text-muted">Description</dt><dd className="mt-1 line-clamp-3 break-words">{description.trim()}</dd></div>}
-              </dl>
-              <div className="space-y-2 border-t border-line pt-4 text-xs leading-relaxed" role="status" aria-atomic="true">
-                <p className="flex items-start gap-2"><Info size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-brand" /><span>{moneyEffect}</span></p>
-                {['LEND', 'BORROW'].includes(type) && <p className="text-muted">{type === 'LEND' ? 'Records the amount the person owes you.' : 'Records the amount you owe the person.'}</p>}
-              </div>
-              <p className="text-xs leading-relaxed text-muted">Preview only. Balances and account availability are checked when you save.</p>
+          {errors.type && <p id={`${moreId}-error`} role="alert" className="personal-error">{errors.type.message}</p>}
+          <div className="personal-amount-block">
+            <label htmlFor={amountId} className="sr-only">Amount</label>
+            <div className={`personal-amount ${amountText?.length > 12 ? 'personal-amount-long' : ''} ${amountText?.length > 22 ? 'personal-amount-extra-long' : ''}`}>
+              <span className="personal-currency" aria-hidden="true">₹</span>
+              <span className="personal-amount-value" style={{ width: `${Math.max(4, amountText?.length || 4)}ch` }}>
+                {/* Keep the raw input value stable so focusing cannot reset a text selection. */}
+                <Controller name="amount" control={control} render={({ field }) => <input {...field} id={amountId} inputMode="decimal"
+                  placeholder="0.00" autoComplete="off" required className={!editingAmount && validAmount ? 'personal-amount-unfocused' : ''}
+                  aria-invalid={Boolean(errors.amount)} aria-describedby={errors.amount ? `${amountId}-error` : undefined}
+                  onFocus={() => setEditingAmount(true)} onBlur={() => { field.onBlur(); setEditingAmount(false) }} />} />
+                {!editingAmount && validAmount && <span className="personal-amount-formatted" aria-hidden="true">{amountText}</span>}
+              </span>
             </div>
-          </aside>
+            {errors.amount && <p id={`${amountId}-error`} role="alert" className="personal-error">{errors.amount.message}</p>}
+          </div>
+          <div className="personal-field-stack">
+            {!transfer && descriptionField}
+            {['EXPENSE', 'LEND', 'TRANSFER'].includes(type) && reference('sourceAccountId', transfer ? 'From' : 'Paid from',
+              { group: 'MONEY', exclude: transfer ? destination : undefined, placeholder: transfer ? 'Choose source account' : 'No money account', required: transfer })}
+            {transfer && <div className="personal-transfer-arrow"><ArrowDown size={18} aria-hidden="true" /></div>}
+            {['INCOME', 'BORROW', 'TRANSFER'].includes(type) && reference('destinationAccountId', transfer ? 'To' : 'Received into',
+              { group: 'MONEY', exclude: transfer ? source : undefined, placeholder: transfer ? 'Choose destination account' : 'No money account', required: transfer })}
+            {['LEND', 'BORROW'].includes(type) && reference('personAccountId', 'Person account', { group: 'PERSON', required: true })}
+            {['EXPENSE', 'INCOME'].includes(type) && reference('categoryId', 'Category', { categoryType: type, icon: Tag, required: true })}
+            <div>
+              <label htmlFor={dateId} className="personal-field personal-date"><CalendarDays size={20} aria-hidden="true" />
+                <span className="personal-field-content"><span className="personal-label">Date</span>
+                  <span>{validDate ? date === new Date().toISOString().slice(0, 10) ? 'Today' : <DateDisplay value={date} /> : 'Choose a date'}</span></span>
+                <ChevronDown size={18} aria-hidden="true" />
+                <input id={dateId} aria-label="Date" type="date" required {...register('transactionDate')}
+                  aria-invalid={Boolean(errors.transactionDate)} aria-describedby={errors.transactionDate ? `${dateId}-error` : undefined} />
+              </label>
+              {errors.transactionDate && <p id={`${dateId}-error`} role="alert" className="personal-error">{errors.transactionDate.message}</p>}
+            </div>
+            {transfer && descriptionField}
+            {['LEND', 'BORROW'].includes(type) && <div>
+              <label htmlFor={dueId} className="personal-field"><CalendarDays size={20} aria-hidden="true" />
+                <span className="personal-field-content"><span className="personal-label">Due date · Optional</span>
+                  <input id={dueId} type="date" {...register('dueDate')} aria-invalid={Boolean(errors.dueDate)} aria-describedby={errors.dueDate ? `${dueId}-error` : undefined} /></span>
+              </label>
+              {errors.dueDate && <p id={`${dueId}-error`} role="alert" className="personal-error">{errors.dueDate.message}</p>}
+            </div>}
+          </div>
+          <button type="button" className="personal-notes-toggle" aria-expanded={notesOpen || Boolean(errors.notes)} aria-controls={notesId} onClick={() => setNotesOpen((open) => !open)}>
+            <NotebookPen size={18} aria-hidden="true" />{notes ? 'Notes' : 'Add notes'}<span>Optional</span>
+            <ChevronDown size={16} aria-hidden="true" className={notesOpen || errors.notes ? 'rotate-180' : ''} />
+          </button>
+          <div id={notesId} hidden={!notesOpen && !errors.notes} inert={!notesOpen && !errors.notes || undefined} className="personal-notes">
+            <Textarea label="Notes (optional)" placeholder="Anything else to remember?" maxLength={2000} {...register('notes')} error={errors.notes?.message} />
+          </div>
+          {!transfer && <p className="personal-money-effect" role="status">{moneyEffect}{loanEffect && <> {loanEffect}</>}</p>}
         </div>
+        <aside aria-label="Transaction review" className="personal-review">
+          <h3><ReceiptText size={18} aria-hidden="true" />Transaction summary</h3>
+          <span className="personal-label">{selectedType.label} amount</span>
+          <p className="personal-review-amount">{validAmount ? <DashboardAmount amount={amount} tone="neutral" /> : 'Not entered'}</p>
+          <dl>
+            {source && ['EXPENSE', 'LEND', 'TRANSFER'].includes(type) && <div><dt>From</dt><dd>{sourceName}</dd></div>}
+            {destination && ['INCOME', 'BORROW', 'TRANSFER'].includes(type) && <div><dt>To</dt><dd>{destinationName}</dd></div>}
+            <div><dt>Date</dt><dd>{validDate ? <DateDisplay value={date} /> : 'Choose a date'}</dd></div>
+            {description?.trim() && <div><dt>Description</dt><dd>{description.trim()}</dd></div>}
+          </dl>
+          {accountQueries.filter((query) => query.isError).map((query, index) => <p role="alert" className="personal-error" key={index}>
+            {query.error.message}<button type="button" onClick={() => void query.refetch()}>Retry account</button></p>)}
+          <p className="personal-review-effect"><Info size={18} aria-hidden="true" /><span>{moneyEffect}</span></p>
+          {loanEffect && <p>{loanEffect}</p>}
+          <p className="personal-review-footnote">Balances and account availability are checked when you save.</p>
+        </aside>
       </fieldset>
     </form>
   </Modal>

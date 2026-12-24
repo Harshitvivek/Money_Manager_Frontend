@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Archive, ArrowLeft, Briefcase, History, MoreHorizontal, Plus, UsersRound } from 'lucide-react'
@@ -113,12 +113,12 @@ function LifecyclePanel({ group, writable }) {
     {ownerMustTransfer && <p className="text-sm text-muted">As the owner you can't leave. Transfer ownership to another active member first.</p>}
     <div className="flex flex-wrap gap-3">{available.map((kind) => <Button key={kind}
       variant={lifecycle[kind].destructive ? 'danger' : 'primary'} onClick={() => setPending(kind)}>{lifecycle[kind].title}</Button>)}</div>
-    {pending && <ConfirmDialog open title={lifecycle[pending].title} confirmLabel={lifecycle[pending].confirm}
+    <AnimatePresence>{pending && <ConfirmDialog key="membership" open title={lifecycle[pending].title} confirmLabel={lifecycle[pending].confirm}
       destructive={lifecycle[pending].destructive} pending={action.pending} onConfirm={() => void confirm()}
       onClose={() => { if (!action.pending) { setPending(null); action.clearError() } }}>
       <p>{lifecycle[pending].text}</p>
       {action.error && <div className="mt-3"><ActionError message={action.error} /></div>}
-    </ConfirmDialog>}
+    </ConfirmDialog>}</AnimatePresence>
   </Card>
 }
 

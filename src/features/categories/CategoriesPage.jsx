@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import Badge from '../../components/common/Badge.jsx'
@@ -79,9 +80,11 @@ function CategoriesPage() {
         </Card>)}</div>}
       {data.totalPages > 1 && data.page < data.totalPages && <Pagination page={data.page + 1} pageCount={data.totalPages} onPageChange={(page) => setFilters((current) => ({ ...current, page: page - 1 }))} />}
     </div>}</DashboardResult>
-    {creating && <CategoryForm type={filters.type || 'EXPENSE'} onClose={() => setCreating(false)} />}
-    {editingId && <EditCategory id={editingId} onClose={() => setEditingId(null)} />}
-    {statusCategory && <CategoryStatusDialog category={statusCategory} onClose={() => setStatusCategory(null)} />}
+    <AnimatePresence>
+    {creating && <CategoryForm key="create" type={filters.type || 'EXPENSE'} onClose={() => setCreating(false)} />}
+    {editingId && <EditCategory key={editingId} id={editingId} onClose={() => setEditingId(null)} />}
+    {statusCategory && <CategoryStatusDialog key="status" category={statusCategory} onClose={() => setStatusCategory(null)} />}
+    </AnimatePresence>
   </div>
 }
 

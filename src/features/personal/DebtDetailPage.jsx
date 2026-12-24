@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { debtRefPattern } from '../../api/personal.api.js'
@@ -71,7 +72,7 @@ function DebtDetail({ debtRef }) {
           <p className="mt-1 text-sm text-muted">Review payments and adjustments for this debt.</p>
           <Button className="mt-4" variant="secondary" onClick={() => setShowHistory(true)}>View history</Button>
         </Card>}
-        {paying && <DebtPaymentForm debt={debt} onClose={() => setPaying(false)} onSubmit={operation.run} />}
+        <AnimatePresence>{paying && <DebtPaymentForm key="payment" debt={debt} onClose={() => setPaying(false)} onSubmit={operation.run} />}</AnimatePresence>
       </>
     }}</DashboardResult>
   </div>

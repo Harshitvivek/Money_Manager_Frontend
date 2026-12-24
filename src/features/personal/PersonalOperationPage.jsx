@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import Badge from '../../components/common/Badge.jsx'
@@ -109,14 +110,16 @@ function PersonalOperationPage() {
           </li>)}</ul>
         </Card>}
         <RevisionHistory id={item.operationId} />
-        {editing && <PersonalOperationForm operation={item} onClose={() => setEditing(false)} onSubmit={operation.run} />}
-        {reversing && <ConfirmDialog open onClose={() => { if (!lock.current) setReversing(false) }} onConfirm={() => void reverse(item)} pending={operation.busy}
+        <AnimatePresence>
+        {editing && <PersonalOperationForm key="edit" operation={item} onClose={() => setEditing(false)} onSubmit={operation.run} />}
+        {reversing && <ConfirmDialog key="reverse" open onClose={() => { if (!lock.current) setReversing(false) }} onConfirm={() => void reverse(item)} pending={operation.busy}
           title="Reverse payment on behalf?" confirmLabel={operation.busy ? 'Reversing…' : 'Reverse'} destructive>
           <p>Reversal undoes the money, expense and debt effects with compensating entries. Settlements already recorded are kept; any amount already settled becomes an adjustment to settle back.</p>
           <div className="mt-3"><OperationPreview request={{ kind: 'personal-reverse', id: item.operationId, payload: { expectedRevision: item.revision } }} delay={0} /></div>
           <div className="mt-3"><Textarea label="Reason" required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></div>
           {error && <p role="alert" className="mt-3 text-negative">{error}</p>}
         </ConfirmDialog>}
+        </AnimatePresence>
       </>
     }}</DashboardResult>
   </div>

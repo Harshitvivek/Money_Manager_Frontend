@@ -733,9 +733,27 @@ dialog::backdrop {
     border-color var(--motion-navigation) var(--motion-ease);
 }
 
-dialog.motion-panel[open] {
-  animation: panel-enter var(--motion-panel) var(--motion-ease) both;
+dialog.motion-panel::backdrop {
+  opacity: 0;
+  transition: opacity 180ms ease-in;
 }
+
+dialog.motion-panel[open]:not([data-motion-closing])::backdrop {
+  opacity: 1;
+  transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@starting-style {
+  dialog.motion-panel[open]:not([data-motion-closing])::backdrop { opacity: 0; }
+}
+
+details::details-content {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 180ms ease-out, transform 180ms ease-out, content-visibility 180ms allow-discrete;
+}
+
+details[open]::details-content { opacity: 1; transform: translateY(0); }
 
 .motion-feed-entry > span:not(:last-child) {
   animation: feed-enter var(--motion-confirmed) var(--motion-ease) both;
@@ -743,11 +761,6 @@ dialog.motion-panel[open] {
 
 .motion-balance-confirmed {
   animation: balance-confirmed var(--motion-confirmed) var(--motion-ease);
-}
-
-@keyframes panel-enter {
-  from { opacity: 0.96; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes feed-enter {
@@ -772,7 +785,9 @@ dialog.motion-panel[open] {
     --motion-panel: 0ms;
     --motion-confirmed: 0ms;
   }
-  dialog.motion-panel[open], .motion-feed-entry > span:not(:last-child), .motion-balance-confirmed {
+  dialog.motion-panel::backdrop { transition: none !important; }
+  details::details-content { transition: none; transform: none; }
+  .motion-feed-entry > span:not(:last-child), .motion-balance-confirmed {
     animation: none;
   }
   .signin-form-inner, .signin-ledger-bar {

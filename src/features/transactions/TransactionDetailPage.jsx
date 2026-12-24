@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import Badge from '../../components/common/Badge.jsx'
@@ -77,12 +78,14 @@ function TransactionDetailPage() {
           </div>}
           {['LEND', 'BORROW'].includes(item.type) && <Link className="inline-block text-sm font-semibold text-brand" to={`/repayments/loan/${item.id}`}>View repayment history</Link>}
         </Card>
-        {editing && <TransactionForm transaction={item} onClose={() => setEditing(false)} onSubmit={operation.run} />}
-        {reversing && <ConfirmDialog open onClose={() => { if (!lock.current) setReversing(false) }} onConfirm={() => void reverse()} pending={operation.busy}
+        <AnimatePresence>
+        {editing && <TransactionForm key="edit" transaction={item} onClose={() => setEditing(false)} onSubmit={operation.run} />}
+        {reversing && <ConfirmDialog key="reverse" open onClose={() => { if (!lock.current) setReversing(false) }} onConfirm={() => void reverse()} pending={operation.busy}
           title="Reverse transaction?" confirmLabel={operation.busy ? 'Reversing…' : 'Reverse transaction'} destructive>
           <p>Reversal creates compensating ledger entries and preserves this transaction in history. The backend checks available balances and dependencies.</p>
           {error && <p role="alert" className="mt-3 text-negative">{error}</p>}
         </ConfirmDialog>}
+        </AnimatePresence>
       </>
     }}</DashboardResult>
   </div>
